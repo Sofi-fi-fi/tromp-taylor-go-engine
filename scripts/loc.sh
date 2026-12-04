@@ -14,6 +14,13 @@
 # The course staff counted with `cloc --by-file --exclude-dir=bin,obj src` and got 492 code lines for
 # GoEngine.Core at commit 9675b9f; this script uses the same rules and should match cloc's "code" column.
 #
+# Known limitations (string state is tracked per line, and only for "..." and '...'):
+# - "/*" inside a multi-line raw string ("""...""") starts a block comment that swallows the rest of the
+#   file. This only undercounts.
+# - In a verbatim string @"...", "\" is treated as an escape, so @"C:\" runs on and can hide a following
+#   "/*" or "//": this can overcount.
+# src/ has no raw or verbatim strings today, so the current totals are unaffected.
+#
 # Usage: bash scripts/loc.sh   (from anywhere inside the repo)
 set -euo pipefail
 cd "$(dirname "$0")/.."
