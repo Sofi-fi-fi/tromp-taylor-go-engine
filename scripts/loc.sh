@@ -8,8 +8,8 @@
 # - Comments are not code: // and /// lines (XML docs would otherwise inflate the count) and every line
 #   inside a /* */ block. A line with code and a trailing comment counts as code.
 # - "//" or "/*" inside a "..." string or '...' char literal is not a comment (e.g. a URL in a string).
-# - Core total = GoEngine.Core + GoEngine.Sgf (the algorithmic core per the design doc);
-#   Gtp (adapter) and Reference (test oracle) appear only in "All logic".
+# - Core total = GoEngine.Core + GoEngine.Sgf (the algorithmic core per the design doc), the same "core"
+#   that scripts/coverage.sh gates at 90%; Gtp (adapter) and Reference (test oracle) appear only in "All logic".
 #
 # The course staff counted with `cloc --by-file --exclude-dir=bin,obj src` and got 492 code lines for
 # GoEngine.Core at commit 9675b9f; this script uses the same rules and should match cloc's "code" column.
