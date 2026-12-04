@@ -44,6 +44,21 @@ jobs:
       - name: Build
         run: dotnet build -c Release
 
-      # Fast suite only.
-      - name: Test
-        run: dotnet test -c Release --no-build --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"
+      # Fast suite of GoEngine.Tests with the 90% line/branch gate on GoEngine.Core.
+      - name: Test with coverage
+        run: bash scripts/coverage.sh
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: artifacts/coverage/report
+          if-no-files-found: warn
+
+      # Fast suite of the Sgf and Gtp projects (not covered by the gate).
+      - name: Test Sgf and Gtp
+        run: |
+          for p in tests/GoEngine.Tests.Sgf tests/GoEngine.Tests.Gtp; do
+            dotnet test "$p" -c Release --no-build --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"
+          done
