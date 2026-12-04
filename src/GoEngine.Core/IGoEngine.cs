@@ -20,7 +20,8 @@ namespace GoEngine.Core;
 /// is removed (<see cref="MoveResult.SelfCapture"/>).
 /// Superko is positional: a played stone may not recreate any earlier board coloring, the
 /// starting one included; the player to move is not compared. A pass never violates superko.
-/// Returned sets are copies owned by the caller.
+/// Returned sets are copies owned by the caller: the caller may modify a returned set without
+/// affecting the engine, and a returned set does not change when the engine is used later.
 /// </remarks>
 public interface IGoEngine
 {
