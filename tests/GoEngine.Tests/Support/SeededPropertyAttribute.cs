@@ -33,11 +33,16 @@ internal sealed class SeededPropertyAttribute : PropertyAttribute
     // parallel tests and cannot be changed safely from one of them.
     public SeededPropertyAttribute(Func<string, string?> read)
     {
+        Read = read;
         // CI and Stryker keep the fixed seed so every run sees the same inputs; FSCHECK_SEED lets an on-demand
         // run explore other inputs (staff report §8), and a failure found that way becomes a fixed regression test.
         Replay = FormatReplay(SeedFromEnvironment(read));
         MaxTest = MaxTestFromEnvironment(read);
     }
+
+    // The settings source this instance read from; kept so a test can check that the default
+    // constructor uses the real environment and not some other reader.
+    internal Func<string, string?> Read { get; }
 
     public static (ulong Seed, ulong Gamma, int? Size) SeedFromEnvironment(Func<string, string?> read)
     {

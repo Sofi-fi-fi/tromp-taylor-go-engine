@@ -149,6 +149,45 @@ public class SeededPropertyTests
         Assert.Contains(variable, e.Message, StringComparison.Ordinal);
     }
 
+    // A unique variable name keeps these tests parallel-safe although the environment is process-wide.
+    [Fact]
+    public void ProcessEnvironment_ReadsTheRealEnvironment()
+    {
+        string name = UniqueVariableName();
+        try
+        {
+            Environment.SetEnvironmentVariable(name, "set");
+            Assert.Equal("set", SeededPropertyAttribute.ProcessEnvironment(name));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+
+        Assert.Null(SeededPropertyAttribute.ProcessEnvironment(name));
+    }
+
+    // Catches: a default constructor wired to a reader other than the process environment.
+    [Fact]
+    public void DefaultAttribute_ReadsTheRealEnvironment()
+    {
+        string name = UniqueVariableName();
+        try
+        {
+            Environment.SetEnvironmentVariable(name, "set");
+            Assert.Equal("set", new SeededPropertyAttribute().Read(name));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    private static string UniqueVariableName()
+    {
+        return "GOENGINE_TEST_" + Guid.NewGuid().ToString("N");
+    }
+
     // A settings source with one variable set; every other name reads as unset.
     private static Func<string, string?> Settings(string? variable = null, string? value = null)
     {
