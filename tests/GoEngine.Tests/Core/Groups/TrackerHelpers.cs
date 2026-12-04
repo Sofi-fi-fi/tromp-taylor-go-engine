@@ -54,6 +54,8 @@ internal static class TrackerHelpers
     }
 
     // Members are read with the same PointCount + 1 limit as AssertPoints, so a broken ring cannot hang.
+    // Does not see the private _size array, so a wrong chain size is invisible here; the structural
+    // checker planned for stage 5.1 covers it.
     private static TrackerState CaptureState(GroupTracker tracker)
     {
         int count = tracker.Board.PointCount;

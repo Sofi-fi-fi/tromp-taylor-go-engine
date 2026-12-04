@@ -125,7 +125,7 @@ public abstract class EngineContractTests
         AssertRejected(engine, () => engine.Play(point, color), status, undoTo);
     }
 
-    // Catches: a call that leaves a hidden trace, such as an extra undo entry.
+    // Catches: a call that changes the state; an extra undo entry is caught only when undoTo is given.
     private static void AssertChangesNothing(IGoEngine engine, Action call, EngineState? undoTo)
     {
         EngineState before = CaptureState(engine);

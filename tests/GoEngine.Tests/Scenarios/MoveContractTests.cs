@@ -183,7 +183,7 @@ public abstract class MoveContractTests : EngineContractTests
     }
 
     // Rules 1 and 7.
-    // Catches: an occupied check that compares the point with one colour only.
+    // Adds to the Play(point) tests above: the explicit-colour overload, and White as the moving colour.
     [Theory]
     [InlineData(Color.Black)]
     [InlineData(Color.White)]
@@ -794,22 +794,30 @@ public abstract class MoveContractTests : EngineContractTests
     // IGoEngine.
     // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
     [Theory]
-    [InlineData("Play", 0)]
-    [InlineData("Play", 3)]
-    [InlineData("Pass", 0)]
-    [InlineData("Pass", 3)]
-    public void UndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(string call, int colour)
+    [InlineData(0)]
+    [InlineData(3)]
+    public void PlayUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
         EngineState start = CaptureState(engine);
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
 
         AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
-            engine,
-            () =>
-            {
-                _ = call == "Play" ? engine.Play(new Point(3, 3), (Color)colour) : engine.Pass((Color)colour);
-            },
-            undoTo: start);
+            engine, () => engine.Play(new Point(3, 3), (Color)colour), undoTo: start);
+    }
+
+    // IGoEngine.
+    // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void PassUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    {
+        IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
+            engine, () => engine.Pass((Color)colour), undoTo: start);
     }
 }

@@ -162,7 +162,7 @@ public class PositionSnapshotTests
         Assert.Equal(E, snapshot[new Point(1, 1)]);
     }
 
-    // The constructor promises to validate its own copy, because a list may return different values on two reads.
+    // Catches: validating the input list instead of the copy.
     [Fact]
     public void Constructor_ListChangingBetweenReads_KeepsTheValueItValidated()
     {

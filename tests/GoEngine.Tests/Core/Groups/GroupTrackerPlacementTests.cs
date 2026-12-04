@@ -293,10 +293,7 @@ public class GroupTrackerPlacementTests
         GroupTracker tracker = new(3);
         Place(tracker, Color.Black, 0, 0);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => Place(tracker, (Color)colour, 1, 0));
-
-        Assert.Equal(PointState.Empty, tracker.Board[tracker.Board.IndexOf(new Point(1, 0))]);
-        AssertPoints(tracker, [new(1, 0), new(0, 1)], Liberties(tracker, 0, 0));
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(tracker, () => Place(tracker, (Color)colour, 1, 0));
     }
 
     private static Point[] Points(int[] xy)

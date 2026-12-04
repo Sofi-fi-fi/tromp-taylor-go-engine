@@ -354,6 +354,15 @@ public abstract class ChainContractTests : EngineContractTests
             "XX.",
             "...",
             "...");
+
+        // A read-only result cannot be modified, so it passes this half by construction.
+        if (engine.GetChain(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } s)
+        {
+            s.Clear();
+        }
+
+        AssertPoints([new(0, 0), new(1, 0)], engine.GetChain(new Point(0, 0)));
+
         IReadOnlySet<Point> kept = engine.GetChain(new Point(0, 0));
 
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 0)));
@@ -370,6 +379,15 @@ public abstract class ChainContractTests : EngineContractTests
             "XX.",
             "...",
             "...");
+
+        // A read-only result cannot be modified, so it passes this half by construction.
+        if (engine.GetLiberties(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } s)
+        {
+            s.Clear();
+        }
+
+        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], engine.GetLiberties(new Point(0, 0)));
+
         IReadOnlySet<Point> kept = engine.GetLiberties(new Point(0, 0));
 
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 1)));
