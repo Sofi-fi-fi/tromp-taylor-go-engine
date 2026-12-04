@@ -17,7 +17,7 @@ Effect of the Reference filter, measured on the unfiltered report: none of the 1
 
 ## Policy
 
-- Survivors stay in the score: nothing is excluded with `// Stryker disable` comments or the `ignore-mutations`, `ignore-methods` and `mutate` config keys, so the score is not inflated. `scripts/mutation.sh` refuses to run if any of them appears.
+- Survivors stay in the score: nothing is excluded with `// Stryker disable` comments or the `ignore-mutations`, `ignore-methods`, `mutate`, `since`, `baseline` and `mutation-level` config keys, so the score is not inflated. `scripts/mutation.sh` refuses to run if any of them appears, and the checker fails on any Ignored mutant whose reason is not Stryker's "block already covered" filter.
 - The gate enforces the list: a run fails if the report has a Survived or NoCoverage mutant that the list does not accept, or if the list has an entry the report no longer has. Fixing a missing test therefore also means deleting its entry.
 - An entry needs one of the classes below. A survivor that fits none of them means a test is missing; the fix is a test, not a new entry.
 

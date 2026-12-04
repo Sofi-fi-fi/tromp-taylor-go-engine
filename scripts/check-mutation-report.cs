@@ -6,8 +6,10 @@
 // Checks one Stryker.NET JSON report against the accepted-survivor allowlist; called by scripts/mutation.sh
 // after each project's run, from the repo root:
 //   dotnet run scripts/check-mutation-report.cs -- <project> <report.json> <allowlist.json> <classes.md> <stryker-exit>
-// Prints the summary line, every Timeout mutant and every allowlist mismatch with its current file:line.
-// Exit code: 0 if the report matches the allowlist and has scored mutants, 1 otherwise, 2 on bad usage.
+// Prints the summary line, every Timeout mutant, every allowlist mismatch and every Ignored mutant with a reason
+// other than Stryker's "block already covered" filter, each with its current file:line.
+// Exit code: 0 if the report matches the allowlist, has scored mutants and no other Ignored reason; 1 otherwise;
+// 2 on bad usage.
 //
 // Why a file-based C# app: the report needs real JSON parsing (jq is not in Git Bash on Windows), and
 // System.Text.Json ships with the SDK the repo already pins, so CI and local runs need nothing extra.
@@ -76,6 +78,19 @@ using (JsonDocument report = JsonDocument.Parse(File.ReadAllText(args[1])))
             if (status == "Timeout")
             {
                 Console.WriteLine($"timeout: {path}:{line} {mutator}");
+            }
+            else if (status == "Ignored")
+            {
+                // Ignored mutants leave the score. Since/baseline, [ExcludeFromCodeCoverage] and disable comments all
+                // produce them, so allowing only Stryker's own "block already covered" optimisation closes every
+                // source at once. The text is what Stryker 5.1.0 writes; the version is pinned, and an upgrade that
+                // rewords it fails here loudly instead of silently accepting a new reason.
+                string reason = m.TryGetProperty("statusReason", out JsonElement sr) ? sr.GetString() ?? "" : "";
+                if (reason != BlockAlreadyCovered)
+                {
+                    Console.WriteLine($"IGNORED FOR ANOTHER REASON: {path}:{line} {mutator}: {reason}");
+                    failed = true;
+                }
             }
             else if (status is "Survived" or "NoCoverage")
             {
@@ -221,6 +236,8 @@ static string Describe(object key)
 
 internal partial class Program
 {
+    private const string BlockAlreadyCovered = "Removed by block already covered filter";
+
     // Prints a suggested entry in the allowlist's own format; relaxed escaping keeps quotes and > readable.
     private static readonly JsonSerializerOptions PrintOptions = new()
     {

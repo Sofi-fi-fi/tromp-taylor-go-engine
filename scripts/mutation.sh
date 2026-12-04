@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Mutation gate: Stryker.NET (local tool, version pinned in .config/dotnet-tools.json) over GoEngine.Core and
-# GoEngine.Reference, using tests/GoEngine.Tests (fast suite; see the Reference filter below).
+# GoEngine.Reference, using tests/GoEngine.Tests (fast suite; see the Reference filter below), and over
+# GoEngine.Sgf, using tests/GoEngine.Tests.Sgf, once Sgf has code.
 #
-# Usage: bash scripts/mutation.sh [core|reference]   (no argument = both)
-# Inputs: tests/GoEngine.Tests/stryker-config.json (Core), stryker-config.reference.json (Reference) and
-#         mutation-survivors.json (the allowlist of accepted Survived/NoCoverage mutants, classes in
-#         docs/mutation-survivors.md).
-# Output: artifacts/mutation/<core|reference>/reports/mutation-report.{html,json}; per project the Timeout
-#         mutants, any allowlist mismatch with its file:line, and one summary line.
+# Usage: bash scripts/mutation.sh [core|reference|sgf]   (no argument = core, reference, and sgf if it has code)
+# Inputs: tests/GoEngine.Tests/stryker-config.json (Core), stryker-config.reference.json (Reference),
+#         tests/GoEngine.Tests.Sgf/stryker-config.json (Sgf; created in stage 10), and
+#         tests/GoEngine.Tests/mutation-survivors.json (the one allowlist of accepted Survived/NoCoverage mutants
+#         for all projects, classes in docs/mutation-survivors.md).
+# Output: artifacts/mutation/<core|reference|sgf>/reports/mutation-report.{html,json}; per project the Timeout
+#         mutants, any allowlist mismatch or unexpected Ignored mutant with its file:line, and one summary line.
 # Exit code: non-zero if a guard trips (before Stryker runs), or any run failed, broke its threshold, wrote no
-#         report, scored 0 mutants or does not match the allowlist.
+#         report, scored 0 mutants, does not match the allowlist or has a mutant Ignored for another reason
+#         than Stryker's "block already covered" filter. A skipped sgf target (0 code lines) does not count.
 #
 # Config decisions and why (the JSON files carry no comments, so the rationale lives here):
 # - test-case-filter is the fast suite, the same expression as scripts/coverage.sh: design doc §6 keeps the
@@ -21,6 +24,8 @@
 #   GoEngine.Tests.Core (FullyQualifiedName!~GoEngine.Tests.Core.): those tests compare the Reference with
 #   GroupTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
 #   independent oracle test. The trailing dot keeps a future GoEngine.Tests.CoreX namespace in the run.
+#   Rule: tests that compare Core with the Reference live in namespace GoEngine.Tests.Core.*; a test anywhere
+#   else counts towards the Reference score.
 # - Default mutation level (Standard) and default concurrency. Nothing is disabled with `// Stryker disable` or
 #   config keys; accepted survivors live in the allowlist instead, so the score is not inflated (guards below).
 # - break-on-initial-test-failure: true. Stryker's default is to drop failing tests and carry on, which would
@@ -35,10 +40,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 case "${1:-}" in
+  # sgf joins the default run below, once scripts/loc.sh counts code for it.
   "") targets=(core reference) ;;
-  core | reference) targets=("$1") ;;
+  core | reference | sgf) targets=("$1") ;;
   *)
-    echo "usage: $0 [core|reference]" >&2
+    echo "usage: $0 [core|reference|sgf]" >&2
     exit 2
     ;;
 esac
@@ -58,29 +64,44 @@ if hits=$(grep -rniE --include='*.cs' --exclude-dir=bin --exclude-dir=obj 'Stryk
   guard=1
 fi
 
-# These keys drop mutants before scoring, hiding them the same way. Every stryker-config*.json counts, so a
-# new project's config cannot reintroduce them either.
+# These keys shrink the mutant set: ignore-mutations, ignore-methods and mutate drop mutants before scoring;
+# since and baseline test only changed code; a lower mutation-level never creates some mutants at all, without
+# even marking them Ignored, so the default level is the decision. with-baseline is the CLI name of baseline,
+# listed in case it is written as a key. Every stryker-config*.json counts, so a new project's config cannot
+# reintroduce them either.
 mapfile -t configs < <(find . -name 'stryker-config*.json' -not -path './artifacts/*' -not -path '*/bin/*' -not -path '*/obj/*')
 if [ "${#configs[@]}" -gt 0 ] &&
-  hits=$(grep -nE '"(ignore-mutations|ignore-methods|mutate)"[[:space:]]*:' "${configs[@]}"); then
-  echo "ERROR: Stryker configs exclude mutants (ignore-mutations, ignore-methods or mutate):"
+  hits=$(grep -nE '"(ignore-mutations|ignore-methods|mutate|since|baseline|with-baseline|mutation-level)"[[:space:]]*:' "${configs[@]}"); then
+  echo "ERROR: Stryker configs shrink the mutant set (ignore-mutations, ignore-methods, mutate, since, baseline, with-baseline or mutation-level):"
   echo "$hits"
   guard=1
 fi
 
 # Design: core = GoEngine.Core + GoEngine.Sgf, so Sgf gets the 85% gate from its first line of code. Its config
-# arrives with the SGF stage; until then code without a config fails here. Code lines as scripts/loc.sh counts
+# is created in stage 10 (SGF); until then code without a config fails here. Code lines as scripts/loc.sh counts
 # them; no row (e.g. a renamed project) counts as code, the same rule as scripts/coverage.sh.
+# With 0 code lines the sgf target is skipped, even when asked for: Stryker would find nothing to mutate, and an
+# empty project is not a failure.
 sgf_code=$(bash scripts/loc.sh | awk '$1 == "GoEngine.Sgf" { print $3 }')
 if [ "$sgf_code" = "0" ]; then
-  echo "WARNING: GoEngine.Sgf has 0 code lines; it has no mutation gate yet."
+  echo "WARNING: GoEngine.Sgf has 0 code lines; sgf target skipped, it has no mutation gate yet."
+  remaining=()
+  for t in "${targets[@]}"; do
+    [ "$t" = sgf ] || remaining+=("$t")
+  done
+  targets=("${remaining[@]}")
 elif [ ! -f tests/GoEngine.Tests.Sgf/stryker-config.json ]; then
   echo "ERROR: GoEngine.Sgf has ${sgf_code:-unknown} code lines but tests/GoEngine.Tests.Sgf/stryker-config.json does not exist."
   guard=1
+elif [ -z "${1:-}" ]; then
+  targets+=(sgf)
 fi
 
 if [ "$guard" -ne 0 ]; then
   exit 1
+fi
+if [ "${#targets[@]}" -eq 0 ]; then
+  exit 0
 fi
 
 # Before Stryker: it is a local tool and is not installed on a clean runner.
@@ -91,20 +112,19 @@ status=0
 summaries=()
 
 for target in "${targets[@]}"; do
-  if [ "$target" = core ]; then
-    config=stryker-config.json
-    project=GoEngine.Core
-  else
-    config=stryker-config.reference.json
-    project=GoEngine.Reference
-  fi
+  case "$target" in
+    core) tests=tests/GoEngine.Tests config=stryker-config.json project=GoEngine.Core ;;
+    reference) tests=tests/GoEngine.Tests config=stryker-config.reference.json project=GoEngine.Reference ;;
+    sgf) tests=tests/GoEngine.Tests.Sgf config=stryker-config.json project=GoEngine.Sgf ;;
+  esac
   dir="$OUT/$target"
   # A stale report from an earlier run must not be summarised as this run's result.
   rm -rf "$dir"
 
-  # Both runs always happen: a failing Core run must not hide the Reference result.
+  # Every target runs: a failing Core run must not hide the Reference or Sgf result. Both test projects sit at
+  # tests/<name>, so "../../" leads back to the repo root.
   run=0
-  (cd tests/GoEngine.Tests && dotnet stryker --config-file "$config" --output "../../$dir") || run=$?
+  (cd "$tests" && dotnet stryker --config-file "$config" --output "../../$dir") || run=$?
   [ "$run" -eq 0 ] || status=1
 
   report="$dir/reports/mutation-report.json"
