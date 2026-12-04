@@ -1,7 +1,7 @@
 {
   "stryker-config": {
     "project": "GoEngine.Reference.csproj",
-    "test-case-filter": "Category!=Performance&Category!=Exhaustive&Category!=Heavy",
+    "test-case-filter": "Category!=Performance&Category!=Exhaustive&Category!=Heavy&FullyQualifiedName!~GoEngine.Tests.Core.",
     "reporters": [
       "Html",
       "Json",

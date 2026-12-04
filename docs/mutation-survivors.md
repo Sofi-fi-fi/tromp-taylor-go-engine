@@ -2,9 +2,10 @@
 
 Every mutant that Stryker.NET left Survived or NoCoverage, with the reason it is accepted.
 
-- Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), fast suite, default mutation level (Standard).
-- Run at commit `b1454e4bd70ebad98f5aa9a36992a210e8c8197e` with `bash scripts/mutation.sh`; lines below refer to that commit.
-- Source: `artifacts/mutation/<core|reference>/reports/mutation-report.json` of that run.
+- Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), default mutation level (Standard).
+- Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with GroupTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
+- Core: `bash scripts/mutation.sh core` at commit `b1454e4`. Reference: `bash scripts/mutation.sh reference` at commit `60f7778` plus the namespace filter. `src/` is identical at both commits, so the lines below refer to either.
+- Source: `artifacts/mutation/<core|reference>/reports/mutation-report.json` of those runs.
 
 | Project | Score | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
@@ -12,6 +13,8 @@ Every mutant that Stryker.NET left Survived or NoCoverage, with the reason it is
 | GoEngine.Reference | 94.57% | 120 | 2 | 5 | 2 | 5 | 42 |
 
 Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change.
+
+Effect of the Reference filter, measured on the unfiltered report: none of the 122 detected Reference mutants had only `GoEngine.Tests.Core` tests in `killedBy` (35 had at least one, and each of those also had a test from another suite). None had only `GoEngine.Tests.Core` tests in `coveredBy`. The filtered run (356 tests instead of 414) has the same score and the same seven Reference survivors.
 
 ## Policy
 

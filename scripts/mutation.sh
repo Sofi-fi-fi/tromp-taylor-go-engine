@@ -13,7 +13,10 @@
 # - Thresholds high 90 / low 85 / break 85: design doc §6 sets the mutation score target at 85%; Stryker
 #   requires high >= low >= break, and 90 marks the "good" band the same as the coverage gate.
 # - Reference has its own config with the same thresholds: it is the expected value of every differential
-#   test, so a weak test suite for the oracle must fail the gate too.
+#   test, so a weak test suite for the oracle must fail the gate too. Its filter also excludes namespace
+#   GoEngine.Tests.Core (FullyQualifiedName!~GoEngine.Tests.Core.): those tests compare the Reference with
+#   GroupTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
+#   independent oracle test. The trailing dot keeps a future GoEngine.Tests.CoreX namespace in the run.
 # - Default mutation level (Standard) and default concurrency; nothing is disabled with `// Stryker disable`,
 #   accepted survivors are listed in docs/mutation-survivors.md instead, so the score is not inflated.
 # - break-on-initial-test-failure: true. Stryker's default is to drop failing tests and carry on, which would
