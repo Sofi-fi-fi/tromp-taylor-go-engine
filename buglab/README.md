@@ -37,5 +37,8 @@ failure or Ctrl+C). Verdicts:
 
 `results.md` has one row per patch (Patch, Result, Tests run, Failing tests, Commit, Date). A run replaces only
 the rows of the patches it ran, so running one patch keeps the others. Commit is `HEAD` before the patch
-was applied; Tests run says whether the verdict came from the filtered or the full run.
+was applied, as `<hash>+dirty` (with a warning listing the files) if anything outside `buglab/` and the runner
+differs from `HEAD`, tracked or untracked, so a result is never attributed to a commit it was not run on.
+`buglab/` is excluded because a new patch is committed together with its results row.
+Tests run says whether the verdict came from the filtered or the full run.
 Logs and trx files are in `artifacts/buglab/`.

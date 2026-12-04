@@ -67,6 +67,15 @@ run_tests() { # $1 = results dir, $2 = filter
 }
 
 commit=$(git rev-parse --short HEAD)
+# The Commit column must say what was tested. Any change outside HEAD (tracked or untracked, root build files
+# included) means the hash alone does not, so it is recorded as "<hash>+dirty". buglab/ is excluded because a new
+# patch is committed together with its results row, and the runner itself does not affect the verdict.
+dirty=$(git status --porcelain -- . ':!buglab' ':!scripts/buglab.sh')
+if [ -n "$dirty" ]; then
+  commit="$commit+dirty"
+  echo "buglab: warning: the tree differs from HEAD; results are recorded as $commit. Changed files:" >&2
+  printf '%s\n' "$dirty" >&2
+fi
 date=$(date -u +%Y-%m-%d)
 rm -rf "$WORK"
 mkdir -p "$WORK"
