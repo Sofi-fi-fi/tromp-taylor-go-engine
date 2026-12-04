@@ -44,6 +44,17 @@ jobs:
       - name: Build
         run: dotnet build -c Release
 
-      # Fast suite only.
-      - name: Test
-        run: dotnet test -c Release --no-build --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"
+      # The only test step: one fast-suite run over the whole solution, so a new test project is picked up
+      # without editing CI. Coverage gates live in the test csprojs; the script restores reportgenerator
+      # (a local tool, absent on a clean runner) before running the tests.
+      - name: Test with coverage
+        run: bash scripts/coverage.sh
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          # Combined HTML in report/ plus each test project's Cobertura file and Summary.txt.
+          path: artifacts/coverage
+          if-no-files-found: warn

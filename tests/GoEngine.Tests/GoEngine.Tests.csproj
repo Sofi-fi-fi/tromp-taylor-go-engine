@@ -1,11 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Coverage settings live per test project: a solution-wide Include would make every test project
+       instrument every listed module, e.g. GoEngine.Tests.Sgf would measure Core at near-zero coverage
+       and fail the gate. Applied only when CollectCoverage=true (scripts/coverage.sh). -->
+  <PropertyGroup>
+    <Include>[GoEngine.Core]*</Include>
+    <CoverletOutputFormat>cobertura</CoverletOutputFormat>
+    <CoverletOutput>$(MSBuildThisFileDirectory)../../artifacts/coverage/$(MSBuildProjectName)/</CoverletOutput>
+    <!-- Design doc §6: line and branch coverage of the core (GoEngine.Core + GoEngine.Sgf) >= 90%. -->
+    <Threshold>90</Threshold>
+    <ThresholdType>line,branch</ThresholdType>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\GoEngine.Core\GoEngine.Core.csproj" />
     <ProjectReference Include="..\..\src\GoEngine.Reference\GoEngine.Reference.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="coverlet.msbuild">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <PackageReference Include="FsCheck.Xunit" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

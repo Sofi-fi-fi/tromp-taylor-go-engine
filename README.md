@@ -6,3 +6,58 @@ Go game engine in C# implementing Tromp-Taylor rules: positional superko, area s
 - [Design document (English)](docs/design.en.md)
 - [Design document (Ukrainian)](docs/design.md)
 
+
+## Build and test
+
+Prerequisite: the .NET SDK pinned in [global.json](global.json) (10.0.100 or a later feature band). The scripts are bash (Git Bash on Windows).
+
+```bash
+dotnet build -c Release
+dotnet test -c Release --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"   # fast suite (CI, Stryker)
+```
+
+Tests outside the fast suite carry a `Category` trait. No test carries these categories yet, so each command below currently runs 0 tests.
+
+| Category | What | Run |
+| :---- | :---- | :---- |
+| Heavy | Large boards (13×13, 19×19) and long games | `dotnet test -c Release --filter Category=Heavy` |
+| Exhaustive | Full enumerations, e.g. all 4×4 colourings | `dotnet test -c Release --filter Category=Exhaustive` |
+| Performance | Timing thresholds; run alone on an idle machine | `dotnet test -c Release --filter Category=Performance` |
+
+### Property seeds
+
+FsCheck properties (`[SeededProperty]`) run with a fixed seed, so CI and Stryker see the same inputs on every run. Environment variables for on-demand runs:
+
+- `FSCHECK_MAX_TEST=1000`: number of cases per property (default 100).
+- `FSCHECK_SEED=123,457`: another seed, in FsCheck's Replay format `seed,gamma[,size]` with an odd gamma.
+
+A malformed value fails the run instead of falling back to the default. A failure found with another seed is pinned as a regression test (the failing input as an ordinary test), so the fixed-seed suite keeps checking it.
+
+### Coverage gate
+
+`bash scripts/coverage.sh` runs the fast suite once over the solution with Coverlet; CI runs the same script. Each test project sets its own Include and threshold in its csproj:
+
+| Test project | Measures | Gate |
+| :---- | :---- | :---- |
+| GoEngine.Tests | GoEngine.Core | 90% line and branch |
+| GoEngine.Tests.Sgf | GoEngine.Sgf | 90% line and branch |
+| GoEngine.Tests.Gtp | GoEngine.Gtp | none, reported only |
+
+"Core" means GoEngine.Core + GoEngine.Sgf here and in `scripts/loc.sh`. A gated module with 0 coverable lines fails the gate (Coverlet would score 0/0 as 100%, e.g. after an Include typo) unless `scripts/loc.sh` counts 0 code lines for it; GoEngine.Sgf is empty today, so it is a warning. Reports: `artifacts/coverage/<TestProject>/` and the combined HTML in `artifacts/coverage/report`.
+
+### Line count
+
+`bash scripts/loc.sh`: code lines per `src/` project (cloc rules: no blank or comment lines), the core total (Core + Sgf) and all logic.
+
+### Bug-lab
+
+`bash scripts/buglab.sh [patch ...]` applies each `buglab/*.patch` (one injected defect each), runs the tests, reverts the patch and updates its row in `buglab/results.md`:
+
+| Verdict | Meaning |
+| :---- | :---- |
+| CAUGHT | At least one test failed. |
+| CAUGHT (aborted) | The test run crashed or hung without a failed test. |
+| SURVIVED | The full fast suite passed with the defect in place. |
+| INVALID | The patch does not apply or compile, or no test ran. |
+
+A patch marked `(calibration)` checks the runner: its catching test was written for that defect, so it does not count toward the design doc's 15 defects. Details: [buglab/README.md](buglab/README.md).
