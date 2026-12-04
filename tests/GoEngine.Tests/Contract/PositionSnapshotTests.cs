@@ -162,6 +162,15 @@ public class PositionSnapshotTests
         Assert.Equal(E, snapshot[new Point(1, 1)]);
     }
 
+    // The constructor promises to validate its own copy, because a list may return different values on two reads.
+    [Fact]
+    public void Constructor_ListChangingBetweenReads_KeepsTheValueItValidated()
+    {
+        PositionSnapshot snapshot = new(3, new ChangingList(BaseColoring()), Color.Black, 0, 0, 0);
+
+        Assert.Equal(B, snapshot[new Point(0, 0)]);
+    }
+
     [Fact]
     public void Indexer_Corners_ReturnRowMajorState()
     {
@@ -355,5 +364,27 @@ public class PositionSnapshotTests
             () => Snapshot(blackStonesRemoved: -1, whiteStonesRemoved: -1));
 
         Assert.Equal("blackStonesRemoved", ex.ParamName);
+    }
+
+    private sealed class ChangingList(PointState[] values) : IReadOnlyList<PointState>
+    {
+        private readonly HashSet<int> _read = [];
+
+        public int Count => values.Length;
+
+        public PointState this[int index] => _read.Add(index) ? values[index] : (PointState)7;
+
+        public IEnumerator<PointState> GetEnumerator()
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                yield return this[i];
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
     }
 }

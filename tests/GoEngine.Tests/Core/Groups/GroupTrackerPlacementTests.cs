@@ -261,6 +261,20 @@ public class GroupTrackerPlacementTests
         Assert.Throws<InvalidOperationException>(() => Place(tracker, Color.White, 1, 1));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void PlacingUndefinedColour_Throws_AndLeavesTrackerUnchanged(int colour)
+    {
+        GroupTracker tracker = new(3);
+        Place(tracker, Color.Black, 0, 0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => Place(tracker, (Color)colour, 1, 0));
+
+        Assert.Equal(PointState.Empty, tracker.Board[tracker.Board.IndexOf(new Point(1, 0))]);
+        AssertPoints(tracker, [new(1, 0), new(0, 1)], Liberties(tracker, 0, 0));
+    }
+
     private static Point[] Points(int[] xy)
     {
         return [.. Enumerable.Range(0, xy.Length / 2).Select(i => new Point(xy[2 * i], xy[2 * i + 1]))];
