@@ -182,6 +182,26 @@ public abstract class MoveContractTests : EngineContractTests
         AssertRejected(engine, new Point(x, y), MoveStatus.Occupied);
     }
 
+    // Rules 1 and 7.
+    // Adds to the Play(point) tests above: the explicit-colour overload, and White as the moving colour.
+    [Theory]
+    [InlineData(Color.Black)]
+    [InlineData(Color.White)]
+    public void PlayWithColour_OffBoardOrOccupied_IsRejected(Color colour)
+    {
+        IGoEngine engine = LoadMidGame(
+            ".....",
+            ".XO..",
+            ".....",
+            ".....",
+            ".....");
+
+        AssertRejected(engine, new Point(5, 0), colour, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(0, -1), colour, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(1, 1), colour, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(2, 1), colour, MoveStatus.Occupied);
+    }
+
     // Rule 7.
     // Catches: liberties returned only to the mover's chain.
     [Fact]
@@ -769,5 +789,35 @@ public abstract class MoveContractTests : EngineContractTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.Play(new Point(3, 3), (Color)color));
         Assert.Equal(before, engine.Snapshot());
+    }
+
+    // IGoEngine.
+    // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void PlayUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    {
+        IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
+            engine, () => engine.Play(new Point(3, 3), (Color)colour), undoTo: start);
+    }
+
+    // IGoEngine.
+    // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void PassUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    {
+        IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
+            engine, () => engine.Pass((Color)colour), undoTo: start);
     }
 }

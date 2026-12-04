@@ -3,6 +3,9 @@ using GoEngine.Core;
 
 namespace GoEngine.Reference;
 
+// "Rule N" and "Comment N" in the Reference oracle's comments (ReferenceEngine and Grid) refer to the
+// numbered rules and comments on John Tromp's Tromp-Taylor page (https://tromp.github.io/go.html), not
+// to the rule list in design doc §2.
 /// <summary>A naive <see cref="IGoEngine"/> built only on the public contract, used as a test oracle.</summary>
 public sealed class ReferenceEngine : IGoEngine
 {

@@ -34,4 +34,37 @@ internal static class TrackerHelpers
         Assert.Equal(points.Length, points.Distinct().Count());
         Assert.Equal(expected.ToHashSet(), points.ToHashSet());
     }
+
+    // Catches: a call that throws only after it has changed a colour, a chain or a liberty set.
+    public static void AssertThrowsAndChangesNothing<TException>(GroupTracker tracker, Action call)
+        where TException : Exception
+    {
+        TrackerState before = CaptureState(tracker);
+
+        Assert.Throws<TException>(call);
+
+        TrackerState after = CaptureState(tracker);
+        for (int i = 0; i < tracker.Board.PointCount; i++)
+        {
+            Point p = tracker.Board.PointAt(i);
+            Assert.True(before.Colouring[i] == after.Colouring[i], $"Colour of ({p.X}, {p.Y}) differs.");
+            Assert.True(before.Members[i].SequenceEqual(after.Members[i]), $"Members of ({p.X}, {p.Y}) differ.");
+            Assert.True(before.Liberties[i].SequenceEqual(after.Liberties[i]), $"Liberties of ({p.X}, {p.Y}) differ.");
+        }
+    }
+
+    // Members are read with the same PointCount + 1 limit as AssertPoints, so a broken ring cannot hang.
+    // Does not see the private _size array, so a wrong chain size is invisible here; the structural
+    // checker planned for stage 5.1 covers it.
+    private static TrackerState CaptureState(GroupTracker tracker)
+    {
+        int count = tracker.Board.PointCount;
+        int[] points = [.. Enumerable.Range(0, count)];
+        return new TrackerState(
+            [.. points.Select(i => tracker.Board[i])],
+            [.. points.Select(i => tracker.Members(i).Take(count + 1).Order().ToArray())],
+            [.. points.Select(i => tracker.Liberties(i).Order().ToArray())]);
+    }
+
+    private sealed record TrackerState(PointState[] Colouring, int[][] Members, int[][] Liberties);
 }

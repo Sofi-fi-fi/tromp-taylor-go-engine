@@ -59,6 +59,19 @@ public abstract class SuperkoContractTests : EngineContractTests
         Assert.Equal(7, after.WhiteStonesRemoved);
     }
 
+    // Rules 6 and 8, IGoEngine.
+    [Fact]
+    public void KoRetake_AfterTwoPasses_IsGameOverNotSuperko()
+    {
+        IGoEngine engine = Load(KoWhiteStoneInAtari);
+        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
+        Assert.Equal(MoveResult.Success(0), engine.Pass());
+        EngineState beforeSecondPass = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Pass());
+
+        AssertRejected(engine, KoRetake, Color.White, MoveStatus.GameOver, undoTo: beforeSecondPass);
+    }
+
     // Rule 6.
     [Fact]
     public void Ko_RetakeAfterExchangeElsewhere_IsOk()

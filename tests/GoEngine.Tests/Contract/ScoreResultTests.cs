@@ -81,6 +81,7 @@ public class ScoreResultTests
         { 0, -1, 0, "whiteArea" },
         { 0, 0, -1, "neutralPoints" },
         { -1, -1, -1, "blackArea" },
+        { 0, -1, -1, "whiteArea" },
     };
 
     [Theory]
@@ -123,13 +124,16 @@ public class ScoreResultTests
         Assert.Equal("komi", ex.ParamName);
     }
 
-    [Fact]
-    public void Constructor_NegativeCountAndKomiOutsideBound_NamesCount()
+    [Theory]
+    [InlineData(-1, 0, 0, "blackArea")]
+    [InlineData(0, 0, -1, "neutralPoints")]
+    public void Constructor_NegativeCountAndKomiOutsideBound_NamesCount(
+        int blackArea, int whiteArea, int neutralPoints, string paramName)
     {
         ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(
-            () => new ScoreResult(-1, 0, 0, RuleSet.MaxAbsKomi + 0.5m));
+            () => new ScoreResult(blackArea, whiteArea, neutralPoints, RuleSet.MaxAbsKomi + 0.5m));
 
-        Assert.Equal("blackArea", ex.ParamName);
+        Assert.Equal(paramName, ex.ParamName);
     }
 
     [Fact]

@@ -103,12 +103,20 @@ public class GroupTrackerRemovalTests
         AssertPoints(tracker, [new(3, 2), new(2, 3)], Liberties(tracker, 2, 2));
     }
 
-    [Fact]
-    public void RemovingAtEmptyPoint_Throws()
+    // A freed point keeps stale parent and ring entries, unlike a point that never held a stone.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingAtEmptyPoint_Throws_AndLeavesTrackerUnchanged(bool freed)
     {
-        GroupTracker tracker = new(3);
+        GroupTracker tracker = Surrounded();
+        if (freed)
+        {
+            Remove(tracker, 2, 2);
+        }
 
-        Assert.Throws<InvalidOperationException>(() => Remove(tracker, 1, 1));
+        (int x, int y) = freed ? (1, 2) : (4, 4);
+        AssertThrowsAndChangesNothing<InvalidOperationException>(tracker, () => Remove(tracker, x, y));
     }
 
     private static int Remove(GroupTracker tracker, int x, int y)

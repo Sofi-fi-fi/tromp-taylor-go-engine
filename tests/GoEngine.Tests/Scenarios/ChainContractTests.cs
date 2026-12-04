@@ -320,6 +320,34 @@ public abstract class ChainContractTests : EngineContractTests
 
     // IGoEngine.
     [Fact]
+    public void GetChain_KeptResult_IsNotChangedByLaterQuery()
+    {
+        IGoEngine engine = Load(
+            "XX.",
+            "...",
+            ".OO");
+        IReadOnlySet<Point> black = engine.GetChain(new Point(0, 0));
+
+        AssertPoints([new(1, 2), new(2, 2)], engine.GetChain(new Point(2, 2)));
+        AssertPoints([new(0, 0), new(1, 0)], black);
+    }
+
+    // IGoEngine.
+    [Fact]
+    public void GetLiberties_KeptResult_IsNotChangedByLaterQuery()
+    {
+        IGoEngine engine = Load(
+            "XX.",
+            "...",
+            ".OO");
+        IReadOnlySet<Point> black = engine.GetLiberties(new Point(0, 0));
+
+        AssertPoints([new(0, 2), new(1, 1), new(2, 1)], engine.GetLiberties(new Point(2, 2)));
+        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], black);
+    }
+
+    // IGoEngine.
+    [Fact]
     public void GetChain_ReturnsCopy()
     {
         IGoEngine engine = Load(
@@ -327,12 +355,20 @@ public abstract class ChainContractTests : EngineContractTests
             "...",
             "...");
 
-        if (engine.GetChain(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } first)
+        // A read-only result cannot be modified, so it passes this half by construction.
+        if (engine.GetChain(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } s)
         {
-            first.Clear();
+            s.Clear();
         }
 
         AssertPoints([new(0, 0), new(1, 0)], engine.GetChain(new Point(0, 0)));
+
+        IReadOnlySet<Point> kept = engine.GetChain(new Point(0, 0));
+
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 0)));
+
+        AssertPoints([new(0, 0), new(1, 0), new(2, 0)], engine.GetChain(new Point(0, 0)));
+        AssertPoints([new(0, 0), new(1, 0)], kept);
     }
 
     // IGoEngine.
@@ -344,11 +380,19 @@ public abstract class ChainContractTests : EngineContractTests
             "...",
             "...");
 
-        if (engine.GetLiberties(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } first)
+        // A read-only result cannot be modified, so it passes this half by construction.
+        if (engine.GetLiberties(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } s)
         {
-            first.Clear();
+            s.Clear();
         }
 
         AssertPoints([new(2, 0), new(0, 1), new(1, 1)], engine.GetLiberties(new Point(0, 0)));
+
+        IReadOnlySet<Point> kept = engine.GetLiberties(new Point(0, 0));
+
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 1)));
+
+        AssertPoints([new(2, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(0, 0)));
+        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], kept);
     }
 }
