@@ -354,13 +354,12 @@ public abstract class ChainContractTests : EngineContractTests
             "XX.",
             "...",
             "...");
+        IReadOnlySet<Point> kept = engine.GetChain(new Point(0, 0));
 
-        if (engine.GetChain(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } first)
-        {
-            first.Clear();
-        }
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 0)));
 
-        AssertPoints([new(0, 0), new(1, 0)], engine.GetChain(new Point(0, 0)));
+        AssertPoints([new(0, 0), new(1, 0), new(2, 0)], engine.GetChain(new Point(0, 0)));
+        AssertPoints([new(0, 0), new(1, 0)], kept);
     }
 
     // IGoEngine.
@@ -371,12 +370,11 @@ public abstract class ChainContractTests : EngineContractTests
             "XX.",
             "...",
             "...");
+        IReadOnlySet<Point> kept = engine.GetLiberties(new Point(0, 0));
 
-        if (engine.GetLiberties(new Point(0, 0)) is ISet<Point> { IsReadOnly: false } first)
-        {
-            first.Clear();
-        }
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 1)));
 
-        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], engine.GetLiberties(new Point(0, 0)));
+        AssertPoints([new(2, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(0, 0)));
+        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], kept);
     }
 }
