@@ -44,7 +44,9 @@ jobs:
       - name: Build
         run: dotnet build -c Release
 
-      # Fast suite of GoEngine.Tests with the 90% line/branch gate on GoEngine.Core.
+      # The only test step: one fast-suite run over the whole solution, so a new test project is picked up
+      # without editing CI. Coverage gates live in the test csprojs; the script restores reportgenerator
+      # (a local tool, absent on a clean runner) before running the tests.
       - name: Test with coverage
         run: bash scripts/coverage.sh
 
@@ -53,12 +55,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
-          path: artifacts/coverage/report
+          # Combined HTML in report/ plus each test project's Cobertura file and Summary.txt.
+          path: artifacts/coverage
           if-no-files-found: warn
-
-      # Fast suite of the Sgf and Gtp projects (not covered by the gate).
-      - name: Test Sgf and Gtp
-        run: |
-          for p in tests/GoEngine.Tests.Sgf tests/GoEngine.Tests.Gtp; do
-            dotnet test "$p" -c Release --no-build --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"
-          done
