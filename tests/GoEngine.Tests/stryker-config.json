@@ -1,0 +1,17 @@
+{
+  "stryker-config": {
+    "project": "GoEngine.Core.csproj",
+    "test-case-filter": "Category!=Performance&Category!=Exhaustive&Category!=Heavy",
+    "reporters": [
+      "Html",
+      "Json",
+      "ClearText"
+    ],
+    "thresholds": {
+      "high": 90,
+      "low": 85,
+      "break": 85
+    },
+    "break-on-initial-test-failure": true
+  }
+}
