@@ -4,7 +4,7 @@ using FsCheck.Xunit;
 namespace GoEngine.Tests.Support;
 
 // An FsCheck property with a fixed seed, so every run (and every Stryker mutant) sees the same
-// inputs and a failure reproduces; the number of cases comes from FSCHECK_MAX_TEST.
+// inputs and a failure reproduces; FSCHECK_SEED overrides the seed and FSCHECK_MAX_TEST sets the number of cases.
 // Mechanism, checked for FsCheck.Xunit 3.6.0: attribute arguments must be constants and cannot
 // read the environment, but PropertyAttribute is not sealed and the runner reads Replay and
 // MaxTest from the attribute instance, so a subclass sets them in its constructor. Replay is
@@ -20,10 +20,57 @@ internal sealed class SeededPropertyAttribute : PropertyAttribute
 
     public const string MaxTestVariable = "FSCHECK_MAX_TEST";
 
+    public const string SeedVariable = "FSCHECK_SEED";
+
     public SeededPropertyAttribute()
     {
-        Replay = string.Create(CultureInfo.InvariantCulture, $"({Seed},{Gamma})");
+        // CI and Stryker keep the fixed seed so every run sees the same inputs; FSCHECK_SEED lets an on-demand
+        // run explore other inputs (staff report §8), and a failure found that way becomes a fixed regression test.
+        Replay = FormatReplay(SeedFromEnvironment());
         MaxTest = MaxTestFromEnvironment();
+    }
+
+    public static (ulong Seed, ulong Gamma, int? Size) SeedFromEnvironment()
+    {
+        return ParseSeed(Environment.GetEnvironmentVariable(SeedVariable));
+    }
+
+    // FsCheck's Replay format: "seed,gamma" or "seed,gamma,size", parentheses optional (as FsCheck
+    // prints it on a failure). Invalid throws, like FSCHECK_MAX_TEST; an even gamma is rejected here
+    // because FsCheck would reject it only once a property runs.
+    public static (ulong Seed, ulong Gamma, int? Size) ParseSeed(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (Seed, Gamma, null);
+        }
+
+        string[] parts = value.Trim().TrimStart('(').TrimEnd(')').Split(',');
+        if (parts.Length is 2 or 3
+            && ulong.TryParse(parts[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out ulong seed)
+            && ulong.TryParse(parts[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out ulong gamma)
+            && gamma % 2 == 1)
+        {
+            if (parts.Length == 2)
+            {
+                return (seed, gamma, null);
+            }
+
+            if (int.TryParse(parts[2].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int size))
+            {
+                return (seed, gamma, size);
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"{SeedVariable} must be \"seed,gamma\" or \"seed,gamma,size\" with an odd gamma, got '{value}'.");
+    }
+
+    public static string FormatReplay((ulong Seed, ulong Gamma, int? Size) replay)
+    {
+        return replay.Size is int size
+            ? string.Create(CultureInfo.InvariantCulture, $"({replay.Seed},{replay.Gamma},{size})")
+            : string.Create(CultureInfo.InvariantCulture, $"({replay.Seed},{replay.Gamma})");
     }
 
     public static int MaxTestFromEnvironment()

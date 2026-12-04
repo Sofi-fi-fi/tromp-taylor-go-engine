@@ -8,32 +8,34 @@ namespace GoEngine.Tests.Support;
 // Design §6: properties run with a fixed FsCheck seed.
 public class SeededPropertyTests
 {
+    private static readonly (ulong, ulong, int?) Fixed = (SeededPropertyAttribute.Seed, SeededPropertyAttribute.Gamma, null);
+
     // The inputs the attribute's run may see: the same generator under the same seed.
-    private static readonly Lazy<HashSet<string>> ExpectedInputs = new(() => [.. Inputs(SeededPropertyAttribute.Seed)]);
+    private static readonly Lazy<HashSet<string>> ExpectedInputs = new(() => [.. Inputs(SeededPropertyAttribute.SeedFromEnvironment())]);
 
     [Fact]
     public void SameSeed_TwoRuns_SeeTheSameInputs()
     {
-        Assert.Equal(Inputs(SeededPropertyAttribute.Seed), Inputs(SeededPropertyAttribute.Seed));
+        Assert.Equal(Inputs(Fixed), Inputs(Fixed));
     }
 
     [Fact]
     public void SeededRun_MakesMaxTestCases()
     {
-        Assert.Equal(SeededPropertyAttribute.MaxTestFromEnvironment(), Inputs(SeededPropertyAttribute.Seed).Count);
+        Assert.Equal(SeededPropertyAttribute.MaxTestFromEnvironment(), Inputs(Fixed).Count);
     }
 
     // Catches: a generator that ignores the seed, which would make SameSeed_TwoRuns_SeeTheSameInputs pass vacuously.
     [Fact]
     public void DifferentSeed_SeesDifferentInputs()
     {
-        Assert.NotEqual(Inputs(SeededPropertyAttribute.Seed), Inputs(SeededPropertyAttribute.Seed + 1));
+        Assert.NotEqual(Inputs(Fixed), Inputs((SeededPropertyAttribute.Seed + 1, SeededPropertyAttribute.Gamma, null)));
     }
 
     // Membership, not position: no per-run state, so a second run in the same process (Stryker, IDE)
     // sees the same result. Catches: an ignored Replay (FsCheck then picks a random seed).
     [SeededProperty]
-    public void Attribute_RunsWithTheFixedSeed(int[] xs)
+    public void Attribute_RunsWithTheConfiguredSeed(int[] xs)
     {
         Assert.Contains(Format(xs), ExpectedInputs.Value);
     }
@@ -66,10 +68,54 @@ public class SeededPropertyTests
         Assert.Equal(SeededPropertyAttribute.MaxTestFromEnvironment(), new SeededPropertyAttribute().MaxTest);
     }
 
-    private static List<string> Inputs(ulong seed)
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ParseSeed_Unset_ReturnsFixedSeed(string? value)
     {
+        Assert.Equal(Fixed, SeededPropertyAttribute.ParseSeed(value));
+    }
+
+    [Theory]
+    [InlineData("123,457", 123UL, 457UL, null)]
+    [InlineData("(123,457)", 123UL, 457UL, null)]
+    [InlineData(" (123, 457) ", 123UL, 457UL, null)]
+    [InlineData("(123,457,10)", 123UL, 457UL, 10)]
+    [InlineData("18446744073709551615,1", ulong.MaxValue, 1UL, null)]
+    public void ParseSeed_AcceptsReplayFormat(string value, ulong seed, ulong gamma, int? size)
+    {
+        Assert.Equal((seed, gamma, size), SeededPropertyAttribute.ParseSeed(value));
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("123")]
+    [InlineData("123,456")] // Catches: an even gamma, which FsCheck rejects only when the property runs.
+    [InlineData("1,3,5,7")]
+    [InlineData("-1,3")]
+    [InlineData("1,3,-2")]
+    [InlineData("1;3")]
+    [InlineData("18446744073709551616,1")]
+    public void ParseSeed_RejectsInvalid_NamingTheVariable(string value)
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => SeededPropertyAttribute.ParseSeed(value));
+        Assert.Contains(SeededPropertyAttribute.SeedVariable, e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Attribute_TakesReplayFromEnvironment()
+    {
+        Assert.Equal(
+            SeededPropertyAttribute.FormatReplay(SeededPropertyAttribute.SeedFromEnvironment()),
+            new SeededPropertyAttribute().Replay);
+    }
+
+    private static List<string> Inputs((ulong Seed, ulong Gamma, int? Size) replay)
+    {
+        FSharpOption<int> size = replay.Size is int s ? FSharpOption<int>.Some(s) : FSharpOption<int>.None;
         Config config = Config.QuickThrowOnFailure
-            .WithReplay(FSharpOption<Replay>.Some(new Replay(new Rnd(seed, SeededPropertyAttribute.Gamma), FSharpOption<int>.None)))
+            .WithReplay(FSharpOption<Replay>.Some(new Replay(new Rnd(replay.Seed, replay.Gamma), size)))
             .WithMaxTest(SeededPropertyAttribute.MaxTestFromEnvironment())
             .WithQuietOnSuccess(true);
 
