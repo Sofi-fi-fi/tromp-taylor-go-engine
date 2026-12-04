@@ -1,11 +1,10 @@
 # Accepted mutation survivors
 
-Every mutant that Stryker.NET left Survived or NoCoverage, with the reason it is accepted.
+Why each mutant that Stryker.NET leaves Survived or NoCoverage is accepted, and how the gate enforces it.
 
 - Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), default mutation level (Standard).
 - Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with GroupTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
-- Core: `bash scripts/mutation.sh core` at commit `b1454e4`. Reference: `bash scripts/mutation.sh reference` at commit `60f7778` plus the namespace filter. `src/` is identical at both commits, so the lines below refer to either.
-- Source: `artifacts/mutation/<core|reference>/reports/mutation-report.json` of those runs.
+- Counts below: `bash scripts/mutation.sh` at commit `0211381` (`src/` unchanged since `b1454e4`), from `artifacts/mutation/<core|reference>/reports/mutation-report.json`.
 
 | Project | Score | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
@@ -18,9 +17,9 @@ Effect of the Reference filter, measured on the unfiltered report: none of the 1
 
 ## Policy
 
-- Survivors stay in the score: nothing is excluded with `// Stryker disable` or `ignore-mutations`, so the score is not inflated.
+- Survivors stay in the score: nothing is excluded with `// Stryker disable` comments or the `ignore-mutations`, `ignore-methods` and `mutate` config keys, so the score is not inflated. `scripts/mutation.sh` refuses to run if any of them appears.
+- The gate enforces the list: a run fails if the report has a Survived or NoCoverage mutant that the list does not accept, or if the list has an entry the report no longer has. Fixing a missing test therefore also means deleting its entry.
 - An entry needs one of the classes below. A survivor that fits none of them means a test is missing; the fix is a test, not a new entry.
-- The list is regenerated from the JSON reports whenever the survivor set changes. A changed line number alone also means regenerating.
 
 ## Classes
 
@@ -29,34 +28,17 @@ Effect of the Reference filter, measured on the unfiltered report: none of the 1
 - **Defensible (tie-break)**: `>=` → `>` in `GroupTracker.Union`. This only changes which root wins when both chains have the same stone count. Union by size is correct with either tie-break: the swap of `_next` and the merge of liberties are symmetric.
 - **Defensible (NoCoverage guard)**: the guard in `Grid.Reaches`. It is unreachable for correct callers: `ReferenceEngine` (position check) and `Grid` (stone removal) ask whether a stone reaches Empty, and scoring asks whether an empty point reaches Black or White, so no caller passes a point of the target colour. It is a guard in the oracle, not behaviour that differential tests compare.
 
-## Survivors
+## The list
 
-| Project | File | Line | Mutator | Original | Status | Class | Reason |
-| :---- | :---- | ----: | :---- | :---- | :---- | :---- | :---- |
-| Core | Board.cs | 82 | Statement | `hash.Add(Size);` | Survived | Equivalent (hash) | `Board.GetHashCode`; `Equals` still compares `Size`. |
-| Core | Board.cs | 85 | Statement | `hash.Add(state);` | Survived | Equivalent (hash) | `Board.GetHashCode`; `Equals` still compares every point. |
-| Core | ColorExtensions.cs | 14 | String | `"Undefined color."` | Survived | Defensible (message) | `Opposite`; test checks `ArgumentOutOfRangeException`. |
-| Core | ColorExtensions.cs | 26 | String | `"Undefined color."` | Survived | Defensible (message) | `ToPointState`; test checks `ArgumentOutOfRangeException`. |
-| Core | GroupTracker.cs | 47 | String | `$"Point {point} is already occupied."` | Survived | Defensible (message) | `Place`; tests check `InvalidOperationException`. |
-| Core | GroupTracker.cs | 92 | String | `$"Point {point} has no stone."` | Survived | Defensible (message) | `Root`; tests check `InvalidOperationException`. |
-| Core | GroupTracker.cs | 173 | Equality | `_size[a] >= _size[b]` → `>` | Survived | Defensible (tie-break) | `Union`; only the root chosen on equal sizes changes. |
-| Core | MoveResult.cs | 59 | String | `"Not a rejection status."` | Survived | Defensible (message) | `Rejected`; tests check type and `ParamName` `status`. |
-| Core | PositionSnapshot.cs | 57 | String | `"The coloring must have size * size …"` | Survived | Defensible (message) | Constructor; tests check type and `ParamName` `coloring`. |
-| Core | PositionSnapshot.cs | 72 | String | `$"Undefined point state at index {i}."` | Survived | Defensible (message) | Constructor; tests check type and `ParamName` `coloring`. |
-| Core | PositionSnapshot.cs | 78 | String | `"Undefined color."` | Survived | Defensible (message) | Constructor; tests check type and `ParamName` `toMove`. |
-| Core | PositionSnapshot.cs | 129 | String | `"The point is outside the board."` | Survived | Defensible (message) | Indexer; tests check type and `ParamName` `point`. |
-| Core | PositionSnapshot.cs | 183 | Statement | `hash.Add(Size);` | Survived | Equivalent (hash) | `PositionSnapshot.GetHashCode`; `Equals` still compares it. |
-| Core | PositionSnapshot.cs | 184 | Statement | `hash.Add(ToMove);` | Survived | Equivalent (hash) | As above. |
-| Core | PositionSnapshot.cs | 185 | Statement | `hash.Add(ConsecutivePasses);` | Survived | Equivalent (hash) | As above. |
-| Core | PositionSnapshot.cs | 186 | Statement | `hash.Add(BlackStonesRemoved);` | Survived | Equivalent (hash) | As above. |
-| Core | PositionSnapshot.cs | 187 | Statement | `hash.Add(WhiteStonesRemoved);` | Survived | Equivalent (hash) | As above. |
-| Core | PositionSnapshot.cs | 190 | Statement | `hash.Add(state);` | Survived | Equivalent (hash) | As above; `Equals` still compares the colouring. |
-| Reference | Grid.cs | 63 | Statement | `throw new ArgumentException("Rule 3 defines …")` | NoCoverage | Defensible (NoCoverage guard) | `Reaches`; no caller passes a point of the target colour. |
-| Reference | Grid.cs | 63 | String | `"Rule 3 defines reaching only for …"` | NoCoverage | Defensible (NoCoverage guard) | Message of the same unreachable guard. |
-| Reference | ReferenceEngine.cs | 45 | String | `"The position size differs from …"` | Survived | Defensible (message) | Constructor; tests check type and `ParamName` `position`. |
-| Reference | ReferenceEngine.cs | 56 | String | `$"The chain at ({p.X}, {p.Y}) has no liberties."` | Survived | Defensible (message) | Constructor; tests check type and `ParamName` `position`. |
-| Reference | ReferenceEngine.cs | 84 | String | `"Undefined color."` | Survived | Defensible (message) | `Play`; tests check `ArgumentOutOfRangeException`. |
-| Reference | ReferenceEngine.cs | 162 | String | `"Undefined color."` | Survived | Defensible (message) | `Pass`; tests check `ArgumentOutOfRangeException`. |
-| Reference | ReferenceEngine.cs | 287 | String | `"The point is outside the board."` | Survived | Defensible (message) | `ThrowIfOutside`; tests check `ArgumentOutOfRangeException`. |
+The accepted survivors are listed in [tests/GoEngine.Tests/mutation-survivors.json](../tests/GoEngine.Tests/mutation-survivors.json), one entry per mutant:
 
-Totals: Core 18 (8 equivalent, 9 message, 1 tie-break), Reference 7 (5 message, 2 NoCoverage guard).
+```json
+{"project": "GoEngine.Core", "file": "src/GoEngine.Core/Board.cs", "mutator": "Statement mutation", "original": "hash.Add(Size);", "replacement": ";", "class": "Equivalent (hash)"}
+```
+
+- Why JSON next to the Stryker configs: the checker parses it with System.Text.Json (no extra package), it changes in the same diff as the tests and configs that decide the survivor set, and it is the only list. This page holds only the reasons. Unknown or missing fields fail the check.
+- `original` is the mutated span cut from the source by the report's location, with whitespace collapsed. It has no line number, so an edit above a survivor does not invalidate the list. Equal entries (the same message twice in one file) are matched by count.
+- `class` must be one of the class names above, exactly as written in bold; the checker reads them from this file.
+- `bash scripts/mutation.sh` runs `scripts/check-mutation-report.cs` after each project's run. It prints every mismatch with its current `file:line`: a survivor that is not in the list, or an entry the report no longer has. For a new survivor it also prints a ready entry with `"class": "?"`.
+
+Today: Core 18 entries (8 Equivalent (hash), 9 Defensible (message), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).
