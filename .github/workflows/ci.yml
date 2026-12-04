@@ -58,3 +58,44 @@ jobs:
           # Combined HTML in report/ plus each test project's Cobertura file and Summary.txt.
           path: artifacts/coverage
           if-no-files-found: warn
+
+  # A separate job, parallel to build-and-test: mutation testing takes minutes and would slow down the coverage
+  # job, and as its own job a mutation-gate failure shows up on its own instead of hiding behind the test step.
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      # Same SDK isolation and version check as build-and-test; see the comments there.
+      - name: Isolate SDK install directory
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Verify .NET SDK version
+        run: |
+          dotnet --info
+          version="$(dotnet --version)"
+          if [[ "$version" != 10.0.* ]]; then
+            echo "::error::Expected .NET SDK 10.0.x, got $version"
+            exit 1
+          fi
+
+      # Restores Stryker (a local tool), then runs Core and Reference; fails if either breaks its threshold.
+      - name: Mutation testing
+        run: bash scripts/mutation.sh
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          # HTML and JSON report per project in core/ and reference/.
+          path: artifacts/mutation
+          if-no-files-found: warn

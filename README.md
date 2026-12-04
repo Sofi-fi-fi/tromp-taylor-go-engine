@@ -45,6 +45,19 @@ A malformed value fails the run instead of falling back to the default. A failur
 
 "Core" means GoEngine.Core + GoEngine.Sgf here and in `scripts/loc.sh`. A gated module with 0 coverable lines fails the gate (Coverlet would score 0/0 as 100%, e.g. after an Include typo) unless `scripts/loc.sh` counts 0 code lines for it; GoEngine.Sgf is empty today, so it is a warning. Reports: `artifacts/coverage/<TestProject>/` and the combined HTML in `artifacts/coverage/report`.
 
+### Mutation testing
+
+`bash scripts/mutation.sh [core|reference|sgf]` runs Stryker.NET 5.1.0 (a local tool) with tests/GoEngine.Tests: Core with the fast suite, Reference with the fast suite minus namespace `GoEngine.Tests.Core`. Rule: tests that compare Core with the Reference live in namespace `GoEngine.Tests.Core.*`; a test anywhere else counts towards the Reference score, so it must check the oracle independently. With no argument the script runs core and reference, and fails if either fails. The `sgf` target (tests/GoEngine.Tests.Sgf, config created in stage 10) joins the default run once GoEngine.Sgf has code; with 0 code lines it is skipped with a warning. CI runs the same script as job `mutation`, in parallel with the build and test job, and uploads the reports as artifact `mutation-report`.
+
+| Config (in `tests/GoEngine.Tests`) | Mutates | Thresholds (high / low / break) |
+| :---- | :---- | :---- |
+| `stryker-config.json` | GoEngine.Core | 90 / 85 / 85 |
+| `stryker-config.reference.json` | GoEngine.Reference | 90 / 85 / 85 |
+
+Break at 85 is the design doc §6 mutation score target. The Reference is gated too, because it supplies the expected values for differential tests: a weak test suite for it would make those tests weak as well. Reports: `artifacts/mutation/<core|reference>/reports/` (HTML and JSON).
+
+After each run, `scripts/check-mutation-report.cs` (a .NET file-based app) compares the report with the allowlist `tests/GoEngine.Tests/mutation-survivors.json`. The run fails on any Survived or NoCoverage mutant that is not in the allowlist, and on any entry the report no longer has; each mismatch is printed with its `file:line`. The reasons for each accepted class are in [docs/mutation-survivors.md](docs/mutation-survivors.md). Before Stryker starts, the script fails if `Stryker disable`/`restore` comments appear under `src/`, if any `stryker-config*.json` uses `ignore-mutations`, `ignore-methods`, `mutate`, `since`, `baseline` or `mutation-level`, or if GoEngine.Sgf has code but no mutation config. A run that scores 0 mutants, or has a mutant Ignored for any reason other than Stryker's "block already covered" filter, is an error.
+
 ### Line count
 
 `bash scripts/loc.sh`: code lines per `src/` project (cloc rules: no blank or comment lines), the core total (Core + Sgf) and all logic.
