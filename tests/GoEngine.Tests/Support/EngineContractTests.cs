@@ -89,7 +89,9 @@ public abstract class EngineContractTests
     protected static void AssertSameState(EngineState before, IGoEngine engine)
     {
         EngineState after = CaptureState(engine);
-        Assert.Equal(before.Snapshot, after.Snapshot);
+        Assert.True(
+            before.Snapshot == after.Snapshot,
+            $"Snapshot differs.\nExpected: {Describe(before.Snapshot)}\nActual:   {Describe(after.Snapshot)}");
         for (int i = 0; i < before.Chains.Count; i++)
         {
             Point p = new(i % before.Snapshot.Size, i / before.Snapshot.Size);
@@ -98,12 +100,18 @@ public abstract class EngineContractTests
         }
     }
 
-    protected static void AssertRejected(IGoEngine engine, Func<MoveResult> action, MoveStatus status)
+    // undoTo: the state one Undo must restore afterwards; null skips that check.
+    protected static void AssertRejected(
+        IGoEngine engine, Func<MoveResult> action, MoveStatus status, EngineState? undoTo = null)
     {
-        EngineState before = CaptureState(engine);
+        AssertChangesNothing(engine, () => Assert.Equal(MoveResult.Rejected(status), action()), undoTo);
+    }
 
-        Assert.Equal(MoveResult.Rejected(status), action());
-        AssertSameState(before, engine);
+    protected static void AssertThrowsAndChangesNothing<TException>(
+        IGoEngine engine, Action action, EngineState? undoTo = null)
+        where TException : Exception
+    {
+        AssertChangesNothing(engine, () => Assert.Throws<TException>(action), undoTo);
     }
 
     protected static void AssertRejected(IGoEngine engine, Point point, MoveStatus status)
@@ -111,9 +119,33 @@ public abstract class EngineContractTests
         AssertRejected(engine, () => engine.Play(point), status);
     }
 
-    protected static void AssertRejected(IGoEngine engine, Point point, Color color, MoveStatus status)
+    protected static void AssertRejected(
+        IGoEngine engine, Point point, Color color, MoveStatus status, EngineState? undoTo = null)
     {
-        AssertRejected(engine, () => engine.Play(point, color), status);
+        AssertRejected(engine, () => engine.Play(point, color), status, undoTo);
+    }
+
+    // Catches: a call that leaves a hidden trace, such as an extra undo entry.
+    private static void AssertChangesNothing(IGoEngine engine, Action call, EngineState? undoTo)
+    {
+        EngineState before = CaptureState(engine);
+
+        call();
+        AssertSameState(before, engine);
+
+        if (undoTo is not null)
+        {
+            Assert.True(engine.Undo());
+            AssertSameState(undoTo, engine);
+        }
+    }
+
+    // Rows joined by '/', then the non-board fields, so a failure shows which part differs.
+    private static string Describe(PositionSnapshot s)
+    {
+        string rows = string.Join('/', Enumerable.Range(0, s.Size).Select(y => new string([.. Enumerable.Range(0, s.Size)
+            .Select(x => s[new Point(x, y)] switch { PointState.Black => 'X', PointState.White => 'O', _ => '.' })])));
+        return $"{rows}, to move {s.ToMove}, passes {s.ConsecutivePasses}, removed B{s.BlackStonesRemoved} W{s.WhiteStonesRemoved}";
     }
 
     private static List<Point> Sorted(IEnumerable<Point> points)

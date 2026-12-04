@@ -182,6 +182,26 @@ public abstract class MoveContractTests : EngineContractTests
         AssertRejected(engine, new Point(x, y), MoveStatus.Occupied);
     }
 
+    // Rules 1 and 7.
+    // Catches: an occupied check that compares the point with one colour only.
+    [Theory]
+    [InlineData(Color.Black)]
+    [InlineData(Color.White)]
+    public void PlayWithColour_OffBoardOrOccupied_IsRejected(Color colour)
+    {
+        IGoEngine engine = LoadMidGame(
+            ".....",
+            ".XO..",
+            ".....",
+            ".....",
+            ".....");
+
+        AssertRejected(engine, new Point(5, 0), colour, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(0, -1), colour, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(1, 1), colour, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(2, 1), colour, MoveStatus.Occupied);
+    }
+
     // Rule 7.
     // Catches: liberties returned only to the mover's chain.
     [Fact]
@@ -769,5 +789,27 @@ public abstract class MoveContractTests : EngineContractTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => engine.Play(new Point(3, 3), (Color)color));
         Assert.Equal(before, engine.Snapshot());
+    }
+
+    // IGoEngine.
+    // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
+    [Theory]
+    [InlineData("Play", 0)]
+    [InlineData("Play", 3)]
+    [InlineData("Pass", 0)]
+    [InlineData("Pass", 3)]
+    public void UndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(string call, int colour)
+    {
+        IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
+            engine,
+            () =>
+            {
+                _ = call == "Play" ? engine.Play(new Point(3, 3), (Color)colour) : engine.Pass((Color)colour);
+            },
+            undoTo: start);
     }
 }

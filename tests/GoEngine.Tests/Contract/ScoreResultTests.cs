@@ -81,6 +81,7 @@ public class ScoreResultTests
         { 0, -1, 0, "whiteArea" },
         { 0, 0, -1, "neutralPoints" },
         { -1, -1, -1, "blackArea" },
+        { 0, -1, -1, "whiteArea" },
     };
 
     [Theory]

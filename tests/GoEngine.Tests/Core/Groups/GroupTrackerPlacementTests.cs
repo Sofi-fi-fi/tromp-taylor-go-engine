@@ -252,13 +252,37 @@ public class GroupTrackerPlacementTests
         Assert.Equal(rootA, Root(tracker, 0, 1));
     }
 
-    [Fact]
-    public void PlacingOnOccupiedPoint_Throws()
+    // (1, 0) is the root of the two-stone chain, (0, 0) is not.
+    [Theory]
+    [InlineData(0, 0, Color.White)]
+    [InlineData(0, 0, Color.Black)]
+    [InlineData(1, 0, Color.White)]
+    [InlineData(2, 1, Color.Black)]
+    public void PlacingOnOccupiedPoint_Throws_AndLeavesTrackerUnchanged(int x, int y, Color color)
     {
         GroupTracker tracker = new(3);
-        Place(tracker, Color.Black, 1, 1);
+        Place(tracker, Color.Black, 0, 0);
+        Place(tracker, Color.Black, 1, 0);
+        Place(tracker, Color.White, 2, 1);
 
-        Assert.Throws<InvalidOperationException>(() => Place(tracker, Color.White, 1, 1));
+        AssertThrowsAndChangesNothing<InvalidOperationException>(tracker, () => Place(tracker, color, x, y));
+    }
+
+    [Fact]
+    public void Root_OfEmptyPoint_Throws()
+    {
+        GroupTracker tracker = new(3);
+        Place(tracker, Color.Black, 0, 0);
+
+        Assert.Throws<InvalidOperationException>(() => Root(tracker, 1, 1));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void Constructor_SizeOutOfRange_Throws(int size)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GroupTracker(size));
     }
 
     [Theory]
