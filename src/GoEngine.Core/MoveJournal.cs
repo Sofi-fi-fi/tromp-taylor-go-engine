@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace GoEngine.Core;
 
 // Undo log of every write made during moves: each helper records where the write goes and the old
@@ -12,10 +14,12 @@ internal sealed class MoveJournal
     private enum Kind
     {
         Int,
+        Long,
         Point,
         Slot,
         Added,
         Removed,
+        Appended,
     }
 
     // A mark is the journal length: entries after it are the writes to undo.
@@ -42,7 +46,10 @@ internal sealed class MoveJournal
             switch (e.Kind)
             {
                 case Kind.Int:
-                    ((int[])e.Target)[e.Index] = e.OldValue;
+                    ((int[])e.Target)[e.Index] = (int)e.OldValue;
+                    break;
+                case Kind.Long:
+                    ((ulong[])e.Target)[e.Index] = e.OldValue;
                     break;
                 case Kind.Point:
                     ((Board)e.Target)[e.Index] = (PointState)e.OldValue;
@@ -52,6 +59,11 @@ internal sealed class MoveJournal
                     break;
                 case Kind.Added:
                     ((HashSet<int>)e.Target).Remove(e.Index);
+                    break;
+                case Kind.Appended:
+                    // Entries are undone newest first, so the item this entry appended is still the last.
+                    IList list = (IList)e.Target;
+                    list.RemoveAt(list.Count - 1);
                     break;
                 default:
                     ((HashSet<int>)e.Target).Add(e.Index);
@@ -64,13 +76,20 @@ internal sealed class MoveJournal
 
     public void Set(int[] array, int index, int value)
     {
-        _entries.Add(new Entry(Kind.Int, array, index, array[index], null));
+        _entries.Add(new Entry(Kind.Int, array, index, (ulong)array[index], null));
+        array[index] = value;
+    }
+
+    // For the 64-bit position hash.
+    public void Set(ulong[] array, int index, ulong value)
+    {
+        _entries.Add(new Entry(Kind.Long, array, index, array[index], null));
         array[index] = value;
     }
 
     public void Set(Board board, int index, PointState value)
     {
-        _entries.Add(new Entry(Kind.Point, board, index, (int)board[index], null));
+        _entries.Add(new Entry(Kind.Point, board, index, (ulong)board[index], null));
         board[index] = value;
     }
 
@@ -98,6 +117,14 @@ internal sealed class MoveJournal
         }
     }
 
-    // Index is the array index, or the point added to or removed from a set.
-    private readonly record struct Entry(Kind Kind, object Target, int Index, int OldValue, HashSet<int>? OldSet);
+    // For the superko history's colorings per hash.
+    public void Append<T>(List<T> list, T item)
+    {
+        list.Add(item);
+        _entries.Add(new Entry(Kind.Appended, list, 0, 0, null));
+    }
+
+    // Index is the array index, or the point added to or removed from a set. OldValue is 64-bit to hold the
+    // hash; an int is stored sign-extended and the cast back to int restores it exactly.
+    private readonly record struct Entry(Kind Kind, object Target, int Index, ulong OldValue, HashSet<int>? OldSet);
 }

@@ -6,8 +6,8 @@ using Xunit;
 namespace GoEngine.Tests.Core.Moves;
 
 // Every legal 3x3 coloring, each color on every point and a pass for each color, Core against the
-// Reference. AllowSuicide=false only: with suicide allowed a single-stone suicide is Superko, which Core
-// does not have until positional superko is implemented.
+// Reference: with suicide forbidden and allowed (a single-stone suicide is then Superko against the loaded
+// coloring), and loaded with no pass or one pass already made (a pass then ends the game).
 public class Exhaustive3x3Tests
 {
     private const int Size = 3;
@@ -19,10 +19,14 @@ public class Exhaustive3x3Tests
 
     private static readonly Point[] AllPoints = [.. Enumerable.Range(0, Size * Size).Select(i => new Point(i % Size, i / Size))];
 
-    [Fact]
-    public void EveryMoveOnEveryLegalColoring_MatchesReference()
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public void EveryMoveOnEveryLegalColoring_MatchesReference(bool allowSuicide, int consecutivePasses)
     {
-        RuleSet rules = RuleSet.CreateForTests(Size);
+        RuleSet rules = RuleSet.CreateForTests(Size, allowSuicide: allowSuicide);
         GoGameFactory core = new();
         ReferenceEngineFactory reference = new();
         PointState[] coloring = new PointState[Size * Size];
@@ -35,7 +39,7 @@ public class Exhaustive3x3Tests
                 coloring[i] = States[rest % 3];
             }
 
-            PositionSnapshot position = new(Size, coloring, Color.Black, 0, 0, 0);
+            PositionSnapshot position = new(Size, coloring, Color.Black, consecutivePasses, 0, 0);
             IGoEngine? expected = TryLoad(reference, rules, position);
             IGoEngine? actual = TryLoad(core, rules, position);
 

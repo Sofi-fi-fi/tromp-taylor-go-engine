@@ -63,6 +63,30 @@ public abstract class MovePropertyTests : EngineContractTests
         });
     }
 
+    // Rule 7 and IGoEngine: a single-stone suicide recreates the coloring before the move, which is in the
+    // history (a pass does not change it), so it is Superko and never an accepted self-capture of one stone.
+    [SeededProperty]
+    public Property AcceptedPlay_NeverSelfCapturesOneStone()
+    {
+        return Prop.ForAll(Games(), game =>
+        {
+            IGoEngine engine = Factory.NewGame(Rules(game));
+            for (int step = 0; step < game.Actions.Length; step++)
+            {
+                EngineAction action = game.Actions[step];
+                if (action.Kind != ActionKind.Play)
+                {
+                    _ = action.Kind == ActionKind.Pass ? engine.Pass().IsOk : engine.Undo();
+                    continue;
+                }
+
+                Point point = new(action.X, action.Y);
+                MoveResult result = action.Color is Color c ? engine.Play(point, c) : engine.Play(point);
+                Assert.False(result.IsOk && result.SelfCaptured == 1, $"Step {step} ({action}): {result}.");
+            }
+        });
+    }
+
     private static RuleSet Rules((int Size, bool AllowSuicide, EngineAction[] Actions) game)
     {
         return RuleSet.CreateForTests(game.Size, allowSuicide: game.AllowSuicide);
