@@ -1,10 +1,10 @@
 # Defect 1: the own chain is judged before opponent chains are removed, so a capturing move is Suicide.
 diff --git a/src/GoEngine.Core/MoveResolver.cs b/src/GoEngine.Core/MoveResolver.cs
-index 159eac3..e18c221 100644
+index 19f3042..278731a 100644
 --- a/src/GoEngine.Core/MoveResolver.cs
 +++ b/src/GoEngine.Core/MoveResolver.cs
-@@ -41,6 +41,18 @@ internal sealed class MoveResolver
-         int mark = _journal.Mark();
+@@ -38,6 +38,17 @@ internal sealed class MoveResolver
+ 
          _tracker.Place(index, color);
  
 +        int selfCaptured = 0;
@@ -12,7 +12,6 @@ index 159eac3..e18c221 100644
 +        {
 +            if (!_rules.AllowSuicide)
 +            {
-+                _journal.RollbackTo(mark);
 +                return MoveResult.Rejected(MoveStatus.Suicide);
 +            }
 +
@@ -22,7 +21,7 @@ index 159eac3..e18c221 100644
          // Opponent chains first: suicide is judged on the board after them. A removed chain's other
          // neighbours of the stone are empty by the time the loop reaches them, so a chain touching
          // the stone from several sides is removed and counted once.
-@@ -54,18 +66,6 @@ internal sealed class MoveResolver
+@@ -51,17 +62,6 @@ internal sealed class MoveResolver
              }
          }
  
@@ -31,13 +30,12 @@ index 159eac3..e18c221 100644
 -        {
 -            if (!_rules.AllowSuicide)
 -            {
--                _journal.RollbackTo(mark);
 -                return MoveResult.Rejected(MoveStatus.Suicide);
 -            }
 -
 -            selfCaptured = _tracker.RemoveChain(index);
 -        }
 -
-         // Stage 6: positional superko goes here, on the coloring after both removals; a repeat rolls
-         // back to mark exactly like Suicide.
+         // Stage 6: positional superko goes here, on the coloring after both removals; a repeat is
+         // rejected like Suicide, and GoGame.Play rolls it back.
          _state.RecordPlay(color, captured, selfCaptured);
