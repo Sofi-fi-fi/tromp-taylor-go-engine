@@ -6,10 +6,9 @@ namespace GoEngine.Core;
 // Tromp's rules call a string: stones of one color connected through that color.
 // Placement only colors a point and updates chains: deciding captures and suicide is
 // MoveResolver's job, so a chain is allowed to reach zero liberties here.
-// All state is the board coloring plus four per-point arrays, changed only by Place (color and
-// arrays), Union (arrays) and RemoveChain (color of the removed stones, liberty sets of the
-// neighbouring chains, and the removed chain's own liberty set), so a later undo journal can
-// record exactly those writes.
+// All state is the board coloring plus four per-point arrays and the liberty sets. Every write to
+// them goes through the MoveJournal, which records the old value first; no code here assigns them
+// directly, so rolling the journal back to a mark restores the state exactly.
 internal sealed class ChainTracker
 {
     private readonly Board _board;
@@ -28,14 +27,16 @@ internal sealed class ChainTracker
     // point can touch the same chain from several sides and must count once.
     private readonly HashSet<int>?[] _liberties;
 
-    public ChainTracker(int size, MoveJournal journal)
-        : this(size)
-    {
-        _ = journal;
-    }
+    private readonly MoveJournal _journal;
 
     public ChainTracker(int size)
+        : this(size, new MoveJournal())
     {
+    }
+
+    public ChainTracker(int size, MoveJournal journal)
+    {
+        _journal = journal;
         _board = new Board(size);
         int count = _board.PointCount;
         _parent = new int[count];
@@ -55,11 +56,11 @@ internal sealed class ChainTracker
         }
 
         PointState own = color.ToPointState();
-        _board[index] = own;
-        _parent[index] = index;
-        _stoneCount[index] = 1;
-        _next[index] = index;
-        _liberties[index] = [];
+        _journal.Set(_board, index, own);
+        _journal.Set(_parent, index, index);
+        _journal.Set(_stoneCount, index, 1);
+        _journal.Set(_next, index, index);
+        _journal.Set(_liberties, index, []);
 
         int root = index;
         foreach (int n in _board.Neighbours(index))
@@ -68,7 +69,7 @@ internal sealed class ChainTracker
             if (state == PointState.Empty)
             {
                 // Into the current root's set: after a union the new stone's own set is dropped.
-                LibertySet(root).Add(n);
+                _journal.Add(LibertySet(root), n);
             }
             else if (state == own)
             {
@@ -82,12 +83,12 @@ internal sealed class ChainTracker
             }
             else
             {
-                LibertySet(Root(n)).Remove(index);
+                _journal.Remove(LibertySet(Root(n)), index);
             }
         }
 
         // The point was a liberty of every own chain just joined.
-        LibertySet(root).Remove(index);
+        _journal.Remove(LibertySet(root), index);
     }
 
     // No path compression: it would rewrite parents on reads, and undo would have to reverse
@@ -169,7 +170,7 @@ internal sealed class ChainTracker
         int current = index;
         do
         {
-            _board[current] = PointState.Empty;
+            _journal.Set(_board, current, PointState.Empty);
             removed++;
             current = _next[current];
         }
@@ -181,7 +182,7 @@ internal sealed class ChainTracker
             {
                 if (_board[n] != PointState.Empty)
                 {
-                    LibertySet(Root(n)).Add(current);
+                    _journal.Add(LibertySet(Root(n)), current);
                 }
             }
 
@@ -190,9 +191,8 @@ internal sealed class ChainTracker
         while (current != index);
 
         // Parent, stone count and ring entries of freed points are left stale; every read checks
-        // the board first. Undo journal: Place overwrites a point's parent, stone count, next and
-        // liberties, so save the old values before it does, or undoing a capture cannot restore them.
-        _liberties[root] = null;
+        // the board first. A later Place overwrites them through the journal, so undo restores them.
+        _journal.Set(_liberties, root, null);
         return removed;
     }
 
@@ -201,11 +201,22 @@ internal sealed class ChainTracker
     {
         (int large, int small) = _stoneCount[a] >= _stoneCount[b] ? (a, b) : (b, a);
 
-        _parent[small] = large;
-        _stoneCount[large] += _stoneCount[small];
-        LibertySet(large).UnionWith(LibertySet(small));
-        _liberties[small] = null;
-        (_next[large], _next[small]) = (_next[small], _next[large]);
+        _journal.Set(_parent, small, large);
+        _journal.Set(_stoneCount, large, _stoneCount[large] + _stoneCount[small]);
+
+        // Point by point instead of UnionWith, so only the points the large set lacked are recorded.
+        HashSet<int> largeSet = LibertySet(large);
+        foreach (int liberty in LibertySet(small))
+        {
+            _journal.Add(largeSet, liberty);
+        }
+
+        _journal.Set(_liberties, small, null);
+
+        // Read both successors before writing either: the swap joins the two rings.
+        int largeNext = _next[large];
+        _journal.Set(_next, large, _next[small]);
+        _journal.Set(_next, small, largeNext);
 
         return large;
     }
