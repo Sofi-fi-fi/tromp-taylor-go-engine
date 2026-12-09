@@ -7,6 +7,8 @@ namespace GoEngine.Core;
 /// <remarks>
 /// Only the factories create instances, so a rejected move with captures, or a move that both
 /// captures and self-captures, cannot be built. <c>default</c> is not <see cref="IsOk"/>.
+/// An accepted move never has <see cref="SelfCaptured"/> equal to <c>1</c>: a single-stone suicide
+/// recreates the coloring before the move, so it is <see cref="MoveStatus.Superko"/>.
 /// </remarks>
 public readonly record struct MoveResult
 {

@@ -26,6 +26,9 @@ internal sealed class Board
 
     public int PointCount => _points.Length;
 
+    // The whole coloring in RowMajor order, read-only, so the superko history can compare and copy it at once.
+    public ReadOnlySpan<PointState> Coloring => _points;
+
     public PointState this[int index]
     {
         get => _points[index];

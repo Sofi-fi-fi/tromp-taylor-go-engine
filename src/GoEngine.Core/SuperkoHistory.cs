@@ -21,7 +21,9 @@ internal sealed class SuperkoHistory
     // Colorings compared so far, for tests: the work of one lookup must not grow with the length of the game.
     public long Comparisons => _comparisons;
 
-    public IEnumerable<(ulong Hash, PointState[] Coloring)> Entries => throw new NotImplementedException();
+    // For tests: every coloring with its hash, copied so a test cannot change the history.
+    public IEnumerable<(ulong Hash, PointState[] Coloring)> Entries =>
+        _colorings.SelectMany(pair => pair.Value.Select(coloring => (pair.Key, (PointState[])[.. coloring])));
 
     // Journaled as an append to the hash's list, so a rollback removes exactly this coloring and keeps an earlier
     // one with the same hash. A list emptied by rollback stays in the dictionary: it holds no coloring, so

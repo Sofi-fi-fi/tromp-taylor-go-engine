@@ -15,6 +15,8 @@ internal readonly struct BoardView
 
     public int PointCount => _board.PointCount;
 
+    public ReadOnlySpan<PointState> Coloring => _board.Coloring;
+
     public PointState this[int index] => _board[index];
 
     public int IndexOf(Point point)

@@ -1,8 +1,7 @@
 namespace GoEngine.Core;
 
 // The production IGoEngine, created through GoGameFactory. Internal until it implements the whole contract
-// (positional superko and area scoring): a public engine must not break IGoEngine. Made public once area scoring
-// is added.
+// (area scoring is still missing): a public engine must not break IGoEngine. Made public once area scoring is added.
 internal sealed class GoGame : IGoEngine
 {
     private readonly RuleSet _rules;
@@ -10,6 +9,8 @@ internal sealed class GoGame : IGoEngine
     private readonly ChainTracker _tracker;
     private readonly GameState _state;
     private readonly MoveResolver _resolver;
+    private readonly ZobristTable _keys;
+    private readonly SuperkoHistory _history;
 
     // Journal marks taken before each accepted Play or Pass; Undo rolls back to the latest. Empty after
     // loading, so Undo stops at the loaded position.
@@ -31,6 +32,7 @@ internal sealed class GoGame : IGoEngine
         }
 
         _rules = rules;
+        _keys = keys;
         _tracker = new ChainTracker(rules.Size, _journal, keys);
         BoardView board = _tracker.Board;
         for (int i = 0; i < board.PointCount; i++)
@@ -53,6 +55,11 @@ internal sealed class GoGame : IGoEngine
             }
         }
 
+        // The starting position, empty or loaded, is the first history entry: its own coloring may not recur.
+        // Added before the journal is cleared, so Undo can never remove it.
+        _history = new SuperkoHistory(_journal);
+        _history.Add(_tracker.Hash, board.Coloring);
+
         // The load reuses Place, the one code path that keeps the union-find and liberty sets consistent, and
         // then drops its journal entries instead of having a second, unjournaled Place. Undo never goes back past
         // the loaded position, so those entries would only hold memory for the whole game.
@@ -63,7 +70,6 @@ internal sealed class GoGame : IGoEngine
         _resolver = new MoveResolver(_tracker, _state, rules);
     }
 
-
     // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
     internal MoveJournal Journal => _journal;
 
@@ -71,9 +77,9 @@ internal sealed class GoGame : IGoEngine
 
     internal GameState State => _state;
 
-    internal SuperkoHistory History => throw new NotImplementedException();
+    internal SuperkoHistory History => _history;
 
-    internal ZobristTable Keys => throw new NotImplementedException();
+    internal ZobristTable Keys => _keys;
 
     public MoveResult Play(Point point)
     {
@@ -85,9 +91,26 @@ internal sealed class GoGame : IGoEngine
         ThrowIfUndefined(color);
 
         // The only rollback of a rejected move: MoveResolver may leave a rejected move's writes behind, so a new
-        // rejection branch (positional superko, once implemented) cannot forget to undo them.
+        // rejection branch cannot forget to undo them.
         int mark = _journal.Mark();
         MoveResult result = _resolver.Play(point, color);
+
+        // Superko last, as IGoEngine orders the checks, on the coloring after both removals: the resolver has
+        // already played the move, captures and allowed suicide included, so the board is the coloring to judge.
+        // Only an accepted Play is recorded; its entry is journaled, so Undo removes exactly it.
+        BoardView board = _tracker.Board;
+        if (result.IsOk)
+        {
+            if (_history.Contains(_tracker.Hash, board.Coloring))
+            {
+                result = MoveResult.Rejected(MoveStatus.Superko);
+            }
+            else
+            {
+                _history.Add(_tracker.Hash, board.Coloring);
+            }
+        }
+
         if (result.IsOk)
         {
             _undoMarks.Push(mark);

@@ -1,6 +1,7 @@
 namespace GoEngine.Core;
 
-// Decides one Play: the rule checks in IGoEngine's order, captures and suicide.
+// Decides one Play: the rule checks in IGoEngine's order, captures and suicide. Superko, the last check, is left
+// to GoGame.Play, which owns the history and judges the coloring this leaves.
 // Place-and-rollback: the stone is placed and captures are made for real, and a rejected move leaves
 // its writes for GoGame.Play to roll back. The capture rule is therefore coded once, and a rejection
 // runs the same code as an undo, instead of predicting the outcome before applying it.
@@ -62,8 +63,6 @@ internal sealed class MoveResolver
             selfCaptured = _tracker.RemoveChain(index);
         }
 
-        // Positional superko, once implemented, goes here, on the coloring after both removals; a repeat is
-        // rejected like Suicide, and GoGame.Play rolls it back.
         _state.RecordPlay(color, captured, selfCaptured);
         return selfCaptured > 0 ? MoveResult.SelfCapture(selfCaptured) : MoveResult.Success(captured);
     }
