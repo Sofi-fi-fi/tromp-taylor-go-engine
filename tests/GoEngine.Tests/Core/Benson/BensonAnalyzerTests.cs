@@ -210,7 +210,7 @@ public class BensonAnalyzerTests
     {
         Point[] expected = Sorted(expectedBlack);
         Assert.Equal(expected, Sorted(BensonAnalyzer.PassAliveStones(position, Color.Black)));
-        Assert.Equal(expected, Sorted(BensonAnalyzer.PassAliveStones(SwapColors(position), Color.White)));
+        Assert.Equal(expected, Sorted(BensonAnalyzer.PassAliveStones(ColorSwap.Apply(position), Color.White)));
     }
 
     private static Point[] Stones(PositionSnapshot position, PointState state)
