@@ -45,10 +45,22 @@ public sealed class GoGame : IGoEngine
             }
         }
 
+        // The load reuses Place, the one code path that keeps the union-find and liberty sets consistent, and
+        // then drops its journal entries instead of having a second, unjournaled Place. Undo never goes back past
+        // the loaded position, so those entries would only hold memory for the whole game.
+        _journal.Clear();
+
         _state = new GameState(
             _journal, position.ToMove, position.ConsecutivePasses, position.BlackStonesRemoved, position.WhiteStonesRemoved);
-        _resolver = new MoveResolver(_tracker, _state, rules, _journal);
+        _resolver = new MoveResolver(_tracker, _state, rules);
     }
+
+    // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
+    internal MoveJournal Journal => _journal;
+
+    internal ChainTracker Tracker => _tracker;
+
+    internal GameState State => _state;
 
     /// <inheritdoc/>
     public MoveResult Play(Point point)
@@ -61,11 +73,17 @@ public sealed class GoGame : IGoEngine
     {
         ThrowIfUndefined(color);
 
+        // The only rollback of a rejected move: MoveResolver may leave a rejected move's writes behind, so a new
+        // rejection branch (positional superko, stage 6) cannot forget to undo them.
         int mark = _journal.Mark();
         MoveResult result = _resolver.Play(point, color);
         if (result.IsOk)
         {
             _undoMarks.Push(mark);
+        }
+        else
+        {
+            _journal.RollbackTo(mark);
         }
 
         return result;

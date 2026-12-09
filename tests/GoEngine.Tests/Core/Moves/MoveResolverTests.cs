@@ -5,6 +5,8 @@ using Xunit;
 
 namespace GoEngine.Tests.Core.Moves;
 
+// Through GoGame.Play, which rolls back what MoveResolver leaves behind on a rejection; the hidden state
+// is read through GoGame's internal accessors.
 public class MoveResolverTests
 {
     // (0, 0) is suicide for White, (4, 4) for Black.
@@ -68,7 +70,7 @@ public class MoveResolverTests
         ];
         Setup s = Create(color == Color.Black ? rows : SwapColors(rows), allowSuicide);
 
-        Assert.Equal(MoveResult.Success(1), s.Resolver.Play(new Point(1, 0), color));
+        Assert.Equal(MoveResult.Success(1), s.Game.Play(new Point(1, 0), color));
 
         Assert.Equal(PointState.Empty, At(s, 0, 0));
         Assert.Equal(color.ToPointState(), At(s, 1, 0));
@@ -86,7 +88,7 @@ public class MoveResolverTests
             ".X...",
             ".....");
 
-        Assert.Equal(MoveResult.Success(4), s.Resolver.Play(new Point(2, 2), Color.Black));
+        Assert.Equal(MoveResult.Success(4), s.Game.Play(new Point(2, 2), Color.Black));
 
         foreach (Point p in new Point[] { new(1, 1), new(2, 1), new(3, 1), new(1, 2) })
         {
@@ -107,7 +109,7 @@ public class MoveResolverTests
             ".....",
             ".....");
 
-        Assert.Equal(MoveResult.Success(3), s.Resolver.Play(new Point(2, 0), Color.Black));
+        Assert.Equal(MoveResult.Success(3), s.Game.Play(new Point(2, 0), Color.Black));
 
         Assert.Equal(PointState.Empty, At(s, 0, 0));
         Assert.Equal(PointState.Empty, At(s, 1, 0));
@@ -125,7 +127,7 @@ public class MoveResolverTests
             ".....",
             ".....");
 
-        Assert.Equal(MoveResult.Success(1), s.Resolver.Play(new Point(1, 0), Color.Black));
+        Assert.Equal(MoveResult.Success(1), s.Game.Play(new Point(1, 0), Color.Black));
 
         Assert.Equal(s.Tracker.Root(Index(s, 2, 0)), s.Tracker.Root(Index(s, 1, 0)));
         Assert.Equal(new[] { Index(s, 0, 0) }, s.Tracker.Liberties(Index(s, 2, 0)));
@@ -145,7 +147,7 @@ public class MoveResolverTests
         ChainTrackerState before = s.Tracker.CaptureState();
         int mark = s.Journal.Mark();
 
-        Assert.Equal(MoveResult.Rejected(MoveStatus.Suicide), s.Resolver.Play(new Point(1, 0), Color.Black));
+        Assert.Equal(MoveResult.Rejected(MoveStatus.Suicide), s.Game.Play(new Point(1, 0), Color.Black));
 
         Assert.Equal(before, s.Tracker.CaptureState());
         Assert.Equal(mark, s.Journal.Mark());
@@ -159,7 +161,7 @@ public class MoveResolverTests
             ["X.O..", "OO...", ".....", ".....", "....."],
             allowSuicide: true);
 
-        Assert.Equal(MoveResult.SelfCapture(2), s.Resolver.Play(new Point(1, 0), Color.Black));
+        Assert.Equal(MoveResult.SelfCapture(2), s.Game.Play(new Point(1, 0), Color.Black));
 
         Assert.Equal(PointState.Empty, At(s, 0, 0));
         Assert.Equal(PointState.Empty, At(s, 1, 0));
@@ -175,7 +177,7 @@ public class MoveResolverTests
     {
         Setup s = Create(Corners, toMove: Color.Black, consecutivePasses: 1);
 
-        Assert.Equal(MoveResult.Success(0), s.Resolver.Play(new Point(2, 2), color));
+        Assert.Equal(MoveResult.Success(0), s.Game.Play(new Point(2, 2), color));
 
         Assert.Equal(color.Opposite(), s.State.ToMove);
     }
@@ -187,7 +189,7 @@ public class MoveResolverTests
     {
         Setup s = Create(Corners, toMove: Color.Black, consecutivePasses: 1);
 
-        Assert.Equal(MoveResult.Success(0), s.Resolver.Play(new Point(2, 2), color));
+        Assert.Equal(MoveResult.Success(0), s.Game.Play(new Point(2, 2), color));
 
         Assert.Equal(0, s.State.ConsecutivePasses);
     }
@@ -203,7 +205,7 @@ public class MoveResolverTests
             ".....");
         ChainTrackerState before = s.Tracker.CaptureState();
         int mark = s.Journal.Mark();
-        Assert.Equal(MoveResult.Success(4), s.Resolver.Play(new Point(2, 2), Color.Black));
+        Assert.Equal(MoveResult.Success(4), s.Game.Play(new Point(2, 2), Color.Black));
 
         s.Journal.RollbackTo(mark);
 
@@ -216,7 +218,7 @@ public class MoveResolverTests
         ChainTrackerState tracker = s.Tracker.CaptureState();
         (Color, int, int, int) game = GameValues(s.State);
 
-        Assert.Equal(MoveResult.Rejected(status), s.Resolver.Play(point, color));
+        Assert.Equal(MoveResult.Rejected(status), s.Game.Play(point, color));
 
         Assert.Equal(tracker, s.Tracker.CaptureState());
         Assert.Equal(game, GameValues(s.State));
@@ -236,23 +238,8 @@ public class MoveResolverTests
         string[] rows, bool allowSuicide = false, Color toMove = Color.Black, int consecutivePasses = 0)
     {
         PositionSnapshot position = Diagram.Parse(rows, toMove, consecutivePasses);
-        MoveJournal journal = new();
-        ChainTracker tracker = new(position.Size, journal);
-        for (int y = 0; y < position.Size; y++)
-        {
-            for (int x = 0; x < position.Size; x++)
-            {
-                PointState state = position[new Point(x, y)];
-                if (state != PointState.Empty)
-                {
-                    tracker.Place(tracker.Board.IndexOf(new Point(x, y)), state == PointState.Black ? Color.Black : Color.White);
-                }
-            }
-        }
-
-        GameState game = new(journal, toMove, consecutivePasses, 0, 0);
-        RuleSet rules = RuleSet.CreateForTests(position.Size, allowSuicide: allowSuicide);
-        return new Setup(new MoveResolver(tracker, game, rules, journal), tracker, game, journal);
+        GoGame game = new(RuleSet.CreateForTests(position.Size, allowSuicide: allowSuicide), position);
+        return new Setup(game, game.Tracker, game.State, game.Journal);
     }
 
     private static string[] SwapColors(string[] rows)
@@ -270,5 +257,5 @@ public class MoveResolverTests
         return s.Tracker.Board[Index(s, x, y)];
     }
 
-    private sealed record Setup(MoveResolver Resolver, ChainTracker Tracker, GameState State, MoveJournal Journal);
+    private sealed record Setup(GoGame Game, ChainTracker Tracker, GameState State, MoveJournal Journal);
 }

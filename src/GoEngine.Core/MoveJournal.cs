@@ -24,6 +24,12 @@ internal sealed class MoveJournal
         return _entries.Count;
     }
 
+    // Forgets every entry without undoing it: the current state becomes the earliest one a rollback reaches.
+    public void Clear()
+    {
+        _entries.Clear();
+    }
+
     // Undoes the writes since mark, newest first; a mark is invalid once rolled back past.
     public void RollbackTo(int mark)
     {
