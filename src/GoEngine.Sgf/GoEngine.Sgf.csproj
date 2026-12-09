@@ -4,4 +4,8 @@
     <ProjectReference Include="..\GoEngine.Core\GoEngine.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="GoEngine.Tests.Sgf" />
+  </ItemGroup>
+
 </Project>
