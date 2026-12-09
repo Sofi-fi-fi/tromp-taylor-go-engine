@@ -15,6 +15,7 @@ implemented.
 6. [Read-only BoardView and checked IndexOf](#6-read-only-boardview-and-checked-indexof)
 7. [Review of the move engine: oracle placement, rollback point, loads, visibility](#7-review-of-the-move-engine-oracle-placement-rollback-point-loads-visibility)
 8. [Positional superko](#8-positional-superko)
+9. [Area scoring](#9-area-scoring)
 
 ## 1. Move journal and place-and-rollback
 
@@ -71,9 +72,8 @@ which chain before the merge, which is the kind of logic the journal exists to a
 **Decision.** `IGoEngineFactory` is public in GoEngine.Core, next to `IGoEngine`, with
 `NewGame(RuleSet rules)` and `Load(RuleSet rules, PositionSnapshot position)`.
 - **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference). `GoGameFactory` and
-  `GoGame` stay internal while Core lacks superko and scoring, because a public factory must not hand out an
-  engine that breaks the `IGoEngine` contract; they are made public when area scoring is added and the contract is fully
-  implemented.
+  `GoGame` were internal while Core lacked superko and scoring, because a public factory must not hand out an
+  engine that breaks the `IGoEngine` contract; they became public with area scoring (§9.5).
 - **Load conditions:**
   - A null argument throws `ArgumentNullException`.
   - A position whose size differs from the rule set throws `ArgumentException`.
@@ -161,7 +161,8 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
   every rejected result. `MoveResolver` takes no mark and never rolls back.
 - **Loads outside the journal:** a load places its stones with `ChainTracker.Place` and then clears the
   journal (`MoveJournal.Clear`), so the journal is empty right after a load.
-- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` are internal (see §3).
+- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` were internal until area
+  scoring completed the contract (see §3 and §9.5).
 
 **Why.**
 - **Checker:** it is a test oracle, like the Reference. Kept in `src/`, it counted towards Core lines,
@@ -258,3 +259,80 @@ engines.
 **Why.** It follows from the check order in design.md §3 (Suicide before Superko applies only when suicide
 is forbidden) and the positional definition. Stating it lets a test catch an engine that skips the superko
 check for self-capturing moves.
+
+## 9. Area scoring
+
+**Refines:** design.md §2 "Domain" (Terms: Area scoring, Reach), §3 "Rule decisions" (Scoring; Dead
+stones), §4 "Architecture" (Key principles: Single contract; Main Core types: AreaScorer) and §6 "Testing
+strategy" (Bug-lab row 19; Performance tests: scoring).
+
+### 9.1 One pass over empty regions
+
+**Decision.** `AreaScorer` (internal) reads the board through `BoardView` and makes one pass over the
+points. A stone counts for its color. An empty point not yet visited starts a flood fill (4-neighbours) of
+its whole empty region, which records the colors the region borders: only Black → Black's, only White →
+White's, both or neither → neutral. The fill uses an explicit stack, and the visited flags and stack are
+arrays reused by every call.
+
+**Why.**
+- All points of one empty region reach exactly the same colors, so judging the region once gives the same
+  result as judging each point, and visits each empty point once: O(N²) per score.
+- The Reference judges every empty point by its own reach search (rule 3's wording). That is O(N⁴) on an
+  open board and is the defect of bug-lab row 19; it stays in the Reference on purpose, because an oracle
+  should share no region bookkeeping with Core.
+- An explicit stack: a 19×19 region can be 361 points deep. Reused arrays: scoring allocates nothing.
+
+### 9.2 Visit counter
+
+**Decision.** `AreaScorer.Visits` (internal) counts the empty points visited by the latest `Score`. A test
+checks that it equals the number of empty points on 3×3, 9×9 and 19×19 boards filled stone by stone from
+empty to one point short of full.
+
+**Why.** Design.md §6 requires scoring that scales with the board (bug-lab row 19). As with the superko
+comparisons counter (§8.5), counting work catches a per-point search deterministically, in the fast suite
+and under mutation testing; a timing test would be noisy. The timing criterion t(19)/t(9) ≤ 6 stays with
+the performance tests.
+
+### 9.3 Dead stones count as stones
+
+**Decision.** Every stone on the board counts for its color as it stands; nothing is removed before
+scoring.
+
+**Why.** Tromp-Taylor rule 9 counts the stones on the board, and design.md §3 ("Dead stones") treats every
+stone as alive. Dead-stone marking is separate work (design.md §1, nice to have): it will remove the marked
+chains before scoring, so `AreaScorer` will not need to change.
+
+### 9.4 Score changes nothing
+
+**Decision.** `Score()` reads the board and writes only the scorer's own scratch arrays, which are not game
+state and are not journaled: snapshot, hash, superko history and journal length are the same before and
+after (an internal test checks all four). That `Score()` may be called before the game is over was decided
+with the contract: see `IGoEngine.Score` in [IGoEngine.cs](../src/GoEngine.Core/IGoEngine.cs) and the
+contract test `ScoreContractTests.Score_AnyTime_ChangesNothing`.
+
+**Why.** A journaled write during scoring would be undone by the next `Undo` together with the last move, and
+the next `Play` or `Undo` would then roll back a wrong amount.
+
+### 9.5 Engine public only now
+
+**Decision.** `GoGame` and `GoGameFactory` are public now that `Score()` works. Their members document
+nothing of their own (`inheritdoc`): the rules are stated once, on `IGoEngine` and `IGoEngineFactory`. The
+constructors (including the one taking a `ZobristTable` for tests) and the accessors of the hidden state
+stay internal.
+
+**Why.**
+- Until scoring, a public `GoGame` would have thrown `NotImplementedException` from a contract member, which
+  breaks the single contract of design.md §4 (§3, §7).
+- Constructors: the factory is the one public way in, so callers depend on `IGoEngineFactory` only.
+- Accessors: journal, tracker, state and history are mutable; a public caller could change the game behind
+  its rules.
+
+### 9.6 Metamorphic tests
+
+**Decision.** Board symmetries and the color swap (design.md §5) are engine-agnostic properties, run for
+Core and for the Reference. The Reference's run under the 8 symmetries is tagged `Heavy`.
+
+**Why.** A metamorphic property needs no second engine, so it also catches a bug that both engines share,
+which a differential test cannot. The Reference run scores both games after every step with its per-point
+search (§9.1) under all 8 symmetries, about 40 s, so it stays out of the fast suite that runs under mutation
+testing; the Core run stays in it.
