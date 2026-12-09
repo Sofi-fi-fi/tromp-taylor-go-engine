@@ -102,6 +102,34 @@ public class BoardTests
         Assert.Equal(2 * 5 + 3, board.IndexOf(new Point(3, 2)));
     }
 
+    [Theory]
+    [InlineData(5, 0)]
+    [InlineData(0, 5)]
+    [InlineData(-1, 1)]
+    public void IndexOf_OffBoardPoint_Throws(int x, int y)
+    {
+        Board board = new(5);
+
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(() => board.IndexOf(new Point(x, y)));
+
+        Assert.Equal("point", ex.ParamName);
+    }
+
+    // Both sides of every edge.
+    [Theory]
+    [InlineData(0, 2, true)]
+    [InlineData(-1, 2, false)]
+    [InlineData(4, 2, true)]
+    [InlineData(5, 2, false)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, -1, false)]
+    [InlineData(2, 4, true)]
+    [InlineData(2, 5, false)]
+    public void Contains_IsTrueExactlyOnTheBoard(int x, int y, bool expected)
+    {
+        Assert.Equal(expected, new Board(5).Contains(new Point(x, y)));
+    }
+
     [Fact]
     public void Coloring_NewBoardIsEmpty_AndSetChangesOnlyThatPoint()
     {

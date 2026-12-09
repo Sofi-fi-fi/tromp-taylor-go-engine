@@ -45,6 +45,11 @@ internal sealed class Board : IEquatable<Board>
         return RowMajor.Index(Size, point.X, point.Y);
     }
 
+    public bool Contains(Point point)
+    {
+        throw new NotImplementedException();
+    }
+
     public Point PointAt(int index)
     {
         return new Point(index % Size, index / Size);

@@ -9,59 +9,19 @@ namespace GoEngine.Tests.Core.Chains;
 // Design §5: incremental liberties equal a full recount.
 public class ChainTrackerRecountTests
 {
-    // Pick selects among the currently empty (place) or occupied (remove) points, so every
-    // operation is valid whatever the board looks like by then.
-    public readonly record struct Operation(bool Remove, int Pick, Color Color);
-
     [SeededProperty]
     public Property RandomPlacementsAndRemovals_MatchFullRecountAfterEveryStep()
     {
-        return Prop.ForAll(Scenarios(), scenario =>
+        return Prop.ForAll(TrackerOperations.Scenarios(), scenario =>
         {
-            (int size, Operation[] operations) = scenario;
+            (int size, TrackerOperation[] operations) = scenario;
             ChainTracker tracker = new(size);
             for (int step = 0; step < operations.Length; step++)
             {
-                Apply(tracker, operations[step]);
+                TrackerOperations.Apply(tracker, operations[step]);
                 AssertMatchesRecount(tracker, step);
             }
         });
-    }
-
-    private static Arbitrary<(int Size, Operation[] Operations)> Scenarios()
-    {
-        // Three placements per removal, so boards fill up and removals hit real chains.
-        Gen<Operation> operation =
-            from kind in Gen.Choose(0, 3)
-            from pick in Gen.Choose(0, 1000)
-            from color in Gen.Elements(Color.Black, Color.White)
-            select new Operation(kind == 0, pick, color);
-
-        Gen<(int, Operation[])> gen =
-            from size in Gen.Choose(RuleSet.MinTestSize, RuleSet.MaxSize)
-            from operations in operation.ArrayOf()
-            select (size, operations);
-        return Arb.From(gen);
-    }
-
-    private static void Apply(ChainTracker tracker, Operation op)
-    {
-        int[] candidates = [.. Enumerable.Range(0, tracker.Board.PointCount)
-            .Where(i => (tracker.Board[i] == PointState.Empty) != op.Remove)];
-        if (candidates.Length == 0)
-        {
-            return;
-        }
-
-        int index = candidates[op.Pick % candidates.Length];
-        if (op.Remove)
-        {
-            tracker.RemoveChain(index);
-        }
-        else
-        {
-            tracker.Place(index, op.Color);
-        }
     }
 
     // The recount uses only the board colouring: a flood fill from each stone.

@@ -6,6 +6,11 @@ namespace GoEngine.Tests.Core.Chains;
 // ChainTracker calls by (x, y) instead of board index, shared by the chain and liberty tests.
 internal static class TrackerHelpers
 {
+    public static int Index(ChainTracker tracker, int x, int y)
+    {
+        return tracker.Board.IndexOf(new Point(x, y));
+    }
+
     public static void Place(ChainTracker tracker, Color color, int x, int y)
     {
         tracker.Place(tracker.Board.IndexOf(new Point(x, y)), color);

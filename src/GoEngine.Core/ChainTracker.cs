@@ -128,6 +128,16 @@ internal sealed class ChainTracker
         return LibertySet(Root(index));
     }
 
+    public int LibertyCount(int index)
+    {
+        throw new NotImplementedException();
+    }
+
+    public ChainTrackerState CaptureState()
+    {
+        throw new NotImplementedException();
+    }
+
     // Removes the whole chain containing index and returns its stone count.
     public int RemoveChain(int index)
     {
