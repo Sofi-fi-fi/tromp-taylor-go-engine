@@ -134,6 +134,12 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
         }
     }
 
+    /// <summary>Whether <paramref name="point"/> lies on the board.</summary>
+    public bool Contains(Point point)
+    {
+        throw new NotImplementedException();
+    }
+
     /// <summary>Compares two snapshots by value.</summary>
     /// <param name="left">A snapshot or <see langword="null"/>.</param>
     /// <param name="right">A snapshot or <see langword="null"/>.</param>
@@ -175,6 +181,12 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     public override bool Equals(object? obj)
     {
         return obj is PositionSnapshot other && Equals(other);
+    }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        throw new NotImplementedException();
     }
 
     /// <inheritdoc/>

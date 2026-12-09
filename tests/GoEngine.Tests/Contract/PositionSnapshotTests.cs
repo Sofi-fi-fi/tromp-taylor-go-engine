@@ -205,6 +205,29 @@ public class PositionSnapshotTests
         Assert.Equal("point", ex.ParamName);
     }
 
+    // Both sides of every edge.
+    [Theory]
+    [InlineData(0, 1, true)]
+    [InlineData(-1, 1, false)]
+    [InlineData(2, 1, true)]
+    [InlineData(3, 1, false)]
+    [InlineData(1, 0, true)]
+    [InlineData(1, -1, false)]
+    [InlineData(1, 2, true)]
+    [InlineData(1, 3, false)]
+    public void Contains_IsTrueExactlyOnTheBoard(int x, int y, bool expected)
+    {
+        Assert.Equal(expected, Snapshot().Contains(new Point(x, y)));
+    }
+
+    [Fact]
+    public void ToString_DrawsBoardThenTurnPassesAndRemovedStones()
+    {
+        PositionSnapshot snapshot = Snapshot(3, BaseColoring(), Color.White, 1, 2, 3);
+
+        Assert.Equal("X.O\n..X\n..O\nWhite to move; passes 1; removed Black 2, White 3", snapshot.ToString());
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]

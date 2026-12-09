@@ -806,6 +806,31 @@ public abstract class MoveContractTests : EngineContractTests
             engine, () => engine.Play(new Point(3, 3), (Color)color), undoTo: start);
     }
 
+    // T12, IGoEngine: a rejected Play changes nothing, the undo history included.
+    // Catches: an undo entry pushed before a rule rejects the move, so Undo reverts nothing.
+    // (0, 0) is suicide for White, (4, 4) for Black; Black plays (2, 2) first.
+    [Theory]
+    [InlineData(2, 2, Color.Black, MoveStatus.Occupied)]
+    [InlineData(2, 2, Color.White, MoveStatus.Occupied)]
+    [InlineData(5, 2, Color.Black, MoveStatus.OutOfBounds)]
+    [InlineData(-1, 0, Color.White, MoveStatus.OutOfBounds)]
+    [InlineData(0, 0, Color.White, MoveStatus.Suicide)]
+    [InlineData(4, 4, Color.Black, MoveStatus.Suicide)]
+    public void RejectedPlayWithColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(
+        int x, int y, Color color, MoveStatus status)
+    {
+        IGoEngine engine = Load(
+            ".X...",
+            "X....",
+            ".....",
+            "....O",
+            "...O.");
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertRejected(engine, new Point(x, y), color, status, undoTo: start);
+    }
+
     // IGoEngine.
     // Catches: an undo entry pushed before the colour is checked, so Undo reverts nothing.
     [Theory]

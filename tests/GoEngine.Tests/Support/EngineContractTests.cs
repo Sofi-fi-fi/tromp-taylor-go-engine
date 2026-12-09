@@ -3,12 +3,21 @@ using Xunit;
 
 namespace GoEngine.Tests.Support;
 
-// Shared by the contract scenarios: each engine under test supplies the two factories.
+// Shared by the contract scenarios: each engine under test supplies its factory, and every engine
+// the scenarios get is wrapped in CheckingEngine.
 public abstract class EngineContractTests
 {
-    protected abstract IGoEngine CreateEngine(RuleSet rules);
+    protected abstract IGoEngineFactory Factory { get; }
 
-    protected abstract IGoEngine CreateEngine(RuleSet rules, PositionSnapshot position);
+    protected IGoEngine CreateEngine(RuleSet rules)
+    {
+        return new CheckingEngine(Factory.NewGame(rules));
+    }
+
+    protected IGoEngine CreateEngine(RuleSet rules, PositionSnapshot position)
+    {
+        return new CheckingEngine(Factory.Load(rules, position));
+    }
 
     protected IGoEngine Load(params string[] rows)
     {
