@@ -61,9 +61,19 @@ jobs:
 
   # A separate job, parallel to build-and-test: mutation testing takes minutes and would slow down the coverage
   # job, and as its own job a mutation-gate failure shows up on its own instead of hiding behind the test step.
+  # Pull requests only: main changes only through PRs, so a rerun after the merge would check the same code again.
+  # One matrix job per target, so Core and Reference run in parallel on separate runners; fail-fast is off so a
+  # failing target does not cancel the others, whose results are still wanted. sgf is skipped by the script
+  # (with a warning) while GoEngine.Sgf has no code, so it needs no change here when the SGF module arrives.
   mutation:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A fuse, not a target: a run is expected to take about 10 minutes, and a hung one must not hold a runner.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [core, reference, sgf]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -87,15 +97,17 @@ jobs:
             exit 1
           fi
 
-      # Restores Stryker (a local tool), then runs Core and Reference; fails if either breaks its threshold.
+      # Restores Stryker (a local tool), then runs this target; fails if it breaks its threshold or the allowlist.
+      # MUTATION_CONCURRENCY uses every core of the runner: Stryker's own default is also the core count, but
+      # setting it makes the value visible in the log and the same on every runner image.
       - name: Mutation testing
-        run: bash scripts/mutation.sh
+        run: MUTATION_CONCURRENCY=$(nproc) bash scripts/mutation.sh ${{ matrix.target }}
 
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mutation-report
-          # HTML and JSON report per project in core/ and reference/.
-          path: artifacts/mutation
+          name: mutation-report-${{ matrix.target }}
+          # HTML and JSON report of this target; none for a skipped target, hence warn.
+          path: artifacts/mutation/${{ matrix.target }}
           if-no-files-found: warn
