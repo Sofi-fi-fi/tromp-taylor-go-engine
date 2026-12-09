@@ -6,7 +6,7 @@ namespace GoEngine.Core;
 // Tromp's rules call a string: stones of one color connected through that color.
 // Placement only colors a point and updates chains: deciding captures and suicide is
 // MoveResolver's job, so a chain is allowed to reach zero liberties here.
-// All state is the board coloring plus four per-point arrays and the liberty sets. Every write to
+// All state is the board coloring plus four per-point arrays, the liberty sets and the position hash. Every write to
 // them goes through the MoveJournal, which records the old value first; no code here assigns them
 // directly, so rolling the journal back to a mark restores the state exactly.
 internal sealed class ChainTracker
@@ -27,6 +27,12 @@ internal sealed class ChainTracker
     // point can touch the same chain from several sides and must count once.
     private readonly HashSet<int>?[] _liberties;
 
+    // Zobrist hash of the coloring, in a one-slot array because the journal records array writes. Changed only
+    // by SetPoint, together with the board point, so it always equals the hash from scratch of the coloring.
+    private readonly ulong[] _hash = new ulong[1];
+
+    private readonly ZobristTable _keys;
+
     private readonly MoveJournal _journal;
 
     public ChainTracker(int size)
@@ -35,25 +41,35 @@ internal sealed class ChainTracker
     }
 
     public ChainTracker(int size, MoveJournal journal)
+        : this(size, journal, ZobristTable.Default)
+    {
+    }
+
+    // The board starts empty, whose hash from scratch is 0 (the XOR of no keys), so _hash needs no initial
+    // computation; a loaded position is placed stone by stone and hashed through SetPoint like any move.
+    public ChainTracker(int size, MoveJournal journal, ZobristTable keys)
     {
         _journal = journal;
         _board = new Board(size);
         int count = _board.PointCount;
+
+        // Checked here: a missing key would otherwise throw only when a move reaches a far point.
+        if (keys.PointCount < count)
+        {
+            throw new ArgumentException($"The key table covers {keys.PointCount} points, the board has {count}.", nameof(keys));
+        }
+
+        _keys = keys;
         _parent = new int[count];
         _stoneCount = new int[count];
         _next = new int[count];
         _liberties = new HashSet<int>?[count];
     }
 
-    public ChainTracker(int size, MoveJournal journal, ZobristTable keys)
-    {
-        throw new NotImplementedException();
-    }
-
     // Read-only, so no caller can change a color behind the chain bookkeeping.
     public BoardView Board => new(_board);
 
-    public ulong Hash => throw new NotImplementedException();
+    public ulong Hash => _hash[0];
 
     public void Place(int index, Color color)
     {
@@ -63,7 +79,7 @@ internal sealed class ChainTracker
         }
 
         PointState own = color.ToPointState();
-        _journal.Set(_board, index, own);
+        SetPoint(index, own);
         _journal.Set(_parent, index, index);
         _journal.Set(_stoneCount, index, 1);
         _journal.Set(_next, index, index);
@@ -178,7 +194,7 @@ internal sealed class ChainTracker
         int current = index;
         do
         {
-            _journal.Set(_board, current, PointState.Empty);
+            SetPoint(current, PointState.Empty);
             removed++;
             current = _next[current];
         }
@@ -227,6 +243,14 @@ internal sealed class ChainTracker
         _journal.Set(_next, small, largeNext);
 
         return large;
+    }
+
+    // The only board write: the hash changes by the keys of the old and the new state, both journaled, so a
+    // rollback restores the hash with the coloring.
+    private void SetPoint(int index, PointState value)
+    {
+        _journal.Set(_hash, 0, _hash[0] ^ _keys.Key(index, _board[index]) ^ _keys.Key(index, value));
+        _journal.Set(_board, index, value);
     }
 
     // Every caller passes a root, which always has a set; a null here means corrupted bookkeeping.

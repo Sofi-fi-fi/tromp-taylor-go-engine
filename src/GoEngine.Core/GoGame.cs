@@ -16,6 +16,12 @@ internal sealed class GoGame : IGoEngine
     private readonly Stack<int> _undoMarks = new();
 
     internal GoGame(RuleSet rules, PositionSnapshot position)
+        : this(rules, position, ZobristTable.Default)
+    {
+    }
+
+    // Tests pass key tables with few bits, so colorings collide on almost every move.
+    internal GoGame(RuleSet rules, PositionSnapshot position, ZobristTable keys)
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(position);
@@ -25,7 +31,7 @@ internal sealed class GoGame : IGoEngine
         }
 
         _rules = rules;
-        _tracker = new ChainTracker(rules.Size, _journal);
+        _tracker = new ChainTracker(rules.Size, _journal, keys);
         BoardView board = _tracker.Board;
         for (int i = 0; i < board.PointCount; i++)
         {
@@ -57,10 +63,6 @@ internal sealed class GoGame : IGoEngine
         _resolver = new MoveResolver(_tracker, _state, rules);
     }
 
-    internal GoGame(RuleSet rules, PositionSnapshot position, ZobristTable keys)
-    {
-        throw new NotImplementedException();
-    }
 
     // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
     internal MoveJournal Journal => _journal;
