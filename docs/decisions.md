@@ -17,6 +17,7 @@ implemented.
 8. [Positional superko](#8-positional-superko)
 9. [Area scoring](#9-area-scoring)
 10. [SGF layer](#10-sgf-layer)
+11. [Benson's algorithm](#11-bensons-algorithm)
 
 ## 1. Move journal and place-and-rollback
 
@@ -473,3 +474,108 @@ target]
 **Why.** `SgfProperty` rejects null values, so the branch cannot be reached. Rewriting the pattern only to
 move the number would make the code less direct for no change in behaviour; coverage is 100% of lines and
 99.6% of branches without it.
+
+## 11. Benson's algorithm
+
+**Refines:** design.md §1 "Project scope" (Nice to have: Benson's algorithm), §2 "Domain" (Terms:
+Unconditionally alive chain), §4 "Architecture" (Main Core types: BensonAnalyzer), §5 "Invariants and
+properties" (Benson rows) and §6 "Testing strategy" (Techniques: Benson; Exhaustive testing on small boards).
+
+### 11.1 Input: a PositionSnapshot, chains from ChainTracker
+
+**Decision.** `BensonAnalyzer` (internal) takes a `PositionSnapshot` and a color, not an engine. It loads the
+coloring into its own `ChainTracker` and takes the chains from it. [§4 BensonAnalyzer]
+
+**Why.** The answer depends on the coloring alone, not on the history or the player to move, so a snapshot is
+the whole input and any engine's position can be analysed. One chain implementation: a second flood fill for
+chains would be code that could disagree with the move engine's.
+
+### 11.2 A chain without liberties is rejected
+
+**Decision.** A position with a chain of either color without liberties throws `ArgumentException` naming
+the chain's point. [§5 Benson rows: "any legal board state"]
+
+**Why.** Such a chain cannot arise in a game (the engines' load rejects it too, §3), and it would leave an
+opponent region with no empty point, for which "vital" has no useful meaning (§11.3). The check repeats the
+engines' load check instead of sharing it; this is left as an open question.
+
+### 11.3 Vital by counting the empty points touched
+
+**Decision.** Regions are the maximal 4-connected sets of points that are not the analysed color (empty
+points and opponent stones together). A region is vital to a chain when every empty point of the region is a
+liberty of that chain. During the region's flood fill each bordering chain counts the empty points of the
+region it touches; the region is vital to the chains whose count equals the region's number of empty
+points. [§4 BensonAnalyzer: vital regions]
+
+**Why.** A liberty is exactly an empty point next to the chain, so touching all empty points is the
+definition, and the counts come from the same pass that finds the region: no second pass per chain.
+
+### 11.4 A region without empty points cannot occur
+
+**Decision.** No special case for a region without empty points. [§5 Benson rows]
+
+**Why.** Such a region would consist of opponent stones alone, that is, an opponent chain without
+liberties, which the load check (§11.2) rejects. Were one to reach the count, it would be vital to every
+chain it borders (zero of zero empty points), the literal reading of the definition; a code comment says so.
+
+### 11.5 Loop and work bound
+
+**Decision.** Each iteration (1) removes every chain with fewer than two vital regions still present and
+(2) removes every region that borders a removed chain. The loop repeats while step (1) removed a chain.
+`BensonAnalysis` reports the counts, and a seeded property checks Iterations ≤ Chains + 1 and
+Examinations ≤ (Chains + Regions) × Iterations. [§6 Performance tests]
+
+**Why.** A region goes only in the iteration that removed a chain it borders, so an iteration without chain
+removals changes nothing: every iteration but the last removes a chain. Each iteration examines every chain
+and region still present at most once, so the work is linear in the board per iteration. As with the superko
+and scoring counters (§8.5, §9.2), counting work is deterministic where timing is not.
+
+### 11.6 Order independence by construction, hook for tests
+
+**Decision.** Step (1) only reads the set of regions and only step (2) changes it, so within one step the
+chains can be examined in any order. An internal `Analyze` overload takes the order of the chain roots as a
+function (it must return a permutation, otherwise `ArgumentException`); the public path uses board order.
+A seeded property compares board order, reversed order and several shuffles. [§5 Benson: "does not depend on
+the order in which chains are processed"]
+
+**Why.** Removing a chain in step (1) cannot change another chain's vital count in the same step, so order
+independence holds by construction; the hook lets a test check it instead of trusting the argument.
+
+### 11.7 An exact characterization, tested both ways against a brute-force oracle
+
+**Decision.** With suicide forbidden, Benson's theorem says a chain is pass-alive exactly when the opponent
+cannot capture it while its owner only passes. The tests check both directions against `PassAliveOracle`
+(test code): every chain Benson marks is not capturable, and every chain the oracle cannot capture is
+marked. The oracle searches breadth-first over the colorings reachable by opponent placements alone, each
+judged by the Reference engine loaded on that coloring (suicide forbidden). A chain whose search hits the
+state budget proves nothing and is only counted. [§5 Benson: exhaustive enumeration; §6 Techniques]
+
+**Why.** Design.md §5 asks only for "pass-alive ⇒ not capturable", which an analyzer that marks nothing
+satisfies; the converse catches that. The oracle shares no rule code with Core.
+
+### 11.8 The oracle ignores superko
+
+**Decision.** The oracle does not apply positional superko. [§7 Test oracle]
+
+**Why.** The Reference engine only knows the loaded coloring, so the search may reach colorings a real game
+forbids. That only gives the opponent more sequences: "not capturable" stays sound, and "capturable" could
+in principle be too generous, but the both-directions check passes, so no such case occurs in the tested
+positions.
+
+### 11.9 3×3 every coloring, 4×4 a fixed-seed sample
+
+**Decision.** On 3×3 every legal coloring (12 675) is checked for both colors in the fast suite. On 4×4 a
+fixed-seed sample of 20 000 legal colorings is checked, tagged `Exhaustive`. [§6 Exhaustive testing on
+small boards]
+
+**Why.** All 3¹⁶ 4×4 colorings would take days with the oracle. A fixed seed (the suite's seed) makes the
+sample the same on every run, so a failure reproduces.
+
+### 11.10 Tested in the pass-only sense
+
+**Decision.** "Cannot be captured" is tested in Benson's sense: the owner always passes and only the
+opponent places stones. [§2 Terms: Unconditionally alive chain; §5 Benson row]
+
+**Why.** That is Benson's definition and what the theorem characterizes. Design.md §5 says "any sequence of
+the opponent's moves"; with the owner passing, every such sequence is one the oracle searches, so the
+wording is met in this sense. Moves by the owner are not tested.
