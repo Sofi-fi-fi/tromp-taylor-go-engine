@@ -1,6 +1,9 @@
-namespace GoEngine.Core;
+using GoEngine.Core;
 
-// Structural invariants of a ChainTrackerState, for tests. Neighbours come from coordinates, not from
+namespace GoEngine.Tests.Core.Chains;
+
+// Structural invariants of a ChainTrackerState. A test oracle like the Reference, so it lives in the tests and
+// does not count towards Core lines, coverage or mutation score. Neighbours come from coordinates, not from
 // Board.Neighbours: an oracle must not share the production table it checks.
 // Every array value is range-checked before use, so a corrupted state is reported, never thrown on.
 internal static class ChainTrackerChecker

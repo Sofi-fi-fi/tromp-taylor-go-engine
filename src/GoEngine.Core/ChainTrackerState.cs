@@ -3,6 +3,7 @@ namespace GoEngine.Core;
 // A copy of every ChainTracker array, stale entries of empty points included, so tests can compare
 // hidden state exactly and the checker can validate it. Liberties[i] is null where the tracker has no
 // set and otherwise the set's members in ascending order.
+// It stays in Core, unlike the checker: ChainTracker.CaptureState must read the private arrays to fill it.
 // Equality is by content: record equality would compare the arrays by reference.
 internal sealed record ChainTrackerState(
     int Size,

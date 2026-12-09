@@ -1,4 +1,5 @@
 using GoEngine.Core;
+using GoEngine.Tests.Core.Chains;
 using GoEngine.Tests.Support;
 using Xunit;
 

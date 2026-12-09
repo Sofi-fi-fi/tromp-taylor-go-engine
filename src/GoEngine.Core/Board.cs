@@ -2,10 +2,10 @@ namespace GoEngine.Core;
 
 // Mutable colouring of a square board. Points are int indices in RowMajor layout, the same as
 // PositionSnapshot. Ints rather than Point keep ChainTracker's union-find arrays flat and indexable.
-internal sealed class Board : IEquatable<Board>
+internal sealed class Board
 {
     // Neighbour lists depend only on the size, so they are built once per size and shared by all
-    // boards: Clone copies only the colouring, and the hot path does no bounds arithmetic.
+    // boards, and the hot path does no bounds arithmetic.
     private static readonly int[][][] NeighbourTable = BuildNeighbourTable();
 
     private readonly PointState[] _points;
@@ -20,13 +20,6 @@ internal sealed class Board : IEquatable<Board>
         Size = size;
         _points = new PointState[size * size];
         _neighbours = NeighbourTable[size];
-    }
-
-    private Board(Board source)
-    {
-        Size = source.Size;
-        _points = [.. source._points];
-        _neighbours = source._neighbours;
     }
 
     public int Size { get; }
@@ -65,37 +58,6 @@ internal sealed class Board : IEquatable<Board>
     public ReadOnlySpan<int> Neighbours(int index)
     {
         return _neighbours[index];
-    }
-
-    public Board Clone()
-    {
-        return new Board(this);
-    }
-
-    public bool Equals(Board? other)
-    {
-        return other is not null
-            && Size == other.Size
-            && _points.AsSpan().SequenceEqual(other._points);
-    }
-
-    /// <inheritdoc/>
-    public override bool Equals(object? obj)
-    {
-        return Equals(obj as Board);
-    }
-
-    /// <inheritdoc/>
-    public override int GetHashCode()
-    {
-        HashCode hash = new();
-        hash.Add(Size);
-        foreach (PointState state in _points)
-        {
-            hash.Add(state);
-        }
-
-        return hash.ToHashCode();
     }
 
     private static int[][][] BuildNeighbourTable()

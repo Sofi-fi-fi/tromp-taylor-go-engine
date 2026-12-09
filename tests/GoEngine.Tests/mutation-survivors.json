@@ -1,6 +1,4 @@
 [
-  {"project": "GoEngine.Core", "file": "src/GoEngine.Core/Board.cs", "mutator": "Statement mutation", "original": "hash.Add(Size);", "replacement": ";", "class": "Equivalent (hash)"},
-  {"project": "GoEngine.Core", "file": "src/GoEngine.Core/Board.cs", "mutator": "Statement mutation", "original": "hash.Add(state);", "replacement": ";", "class": "Equivalent (hash)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ColorExtensions.cs", "mutator": "String mutation", "original": "\"Undefined color.\"", "replacement": "\"\"", "class": "Defensible (message)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ColorExtensions.cs", "mutator": "String mutation", "original": "\"Undefined color.\"", "replacement": "\"\"", "class": "Defensible (message)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ChainTracker.cs", "mutator": "String mutation", "original": "$\"Point {index} is already occupied.\"", "replacement": "$\"\"", "class": "Defensible (message)"},
@@ -19,8 +17,6 @@
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/PositionSnapshot.cs", "mutator": "Statement mutation", "original": "hash.Add(WhiteStonesRemoved);", "replacement": ";", "class": "Equivalent (hash)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/PositionSnapshot.cs", "mutator": "Statement mutation", "original": "hash.Add(state);", "replacement": ";", "class": "Equivalent (hash)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/Board.cs", "mutator": "String mutation", "original": "\"The point is outside the board.\"", "replacement": "\"\"", "class": "Defensible (message)"},
-  {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ChainTrackerChecker.cs", "mutator": "UnaryMinusExpression to UnaryPlusExpression mutation", "original": "-1", "replacement": "+1", "class": "Equivalent (unobservable)"},
-  {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ChainTrackerChecker.cs", "mutator": "Equality mutation", "original": "steps <= count", "replacement": "steps < count", "class": "Equivalent (unobservable)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ChainTrackerState.cs", "mutator": "Statement mutation", "original": "hash.Add(Size);", "replacement": ";", "class": "Equivalent (hash)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/ChainTrackerState.cs", "mutator": "Statement mutation", "original": "hash.Add(state);", "replacement": ";", "class": "Equivalent (hash)"},
   {"project": "GoEngine.Core", "file": "src/GoEngine.Core/GoGame.cs", "mutator": "String mutation", "original": "\"The position size differs from the rule set size.\"", "replacement": "\"\"", "class": "Defensible (message)"},

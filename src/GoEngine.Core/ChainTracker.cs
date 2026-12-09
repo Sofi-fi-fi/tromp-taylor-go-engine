@@ -140,6 +140,7 @@ internal sealed class ChainTracker
         return _board[index] == PointState.Empty ? 0 : LibertySet(Root(index)).Count;
     }
 
+    // In Core because it reads the private arrays; the checker that validates its result lives in the tests.
     public ChainTrackerState CaptureState()
     {
         PointState[] points = new PointState[_board.PointCount];
