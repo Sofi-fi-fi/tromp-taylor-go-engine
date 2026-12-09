@@ -1,5 +1,6 @@
 using GoEngine.Core;
 using GoEngine.Reference;
+using GoEngine.Tests.Support;
 using Xunit;
 
 namespace GoEngine.Tests.Core.Moves;
@@ -39,7 +40,7 @@ public class Exhaustive3x3Tests
             IGoEngine? actual = TryLoad(core, rules, position);
 
             // Catches: a Core load that accepts a chain without liberties, or rejects a legal coloring.
-            Assert.True((expected is null) == (actual is null), $"Load differs on {Describe(position)}.");
+            Assert.True((expected is null) == (actual is null), $"Load differs on {Diagram.Format(position)}.");
             if (expected is null || actual is null)
             {
                 continue;
@@ -50,10 +51,10 @@ public class Exhaustive3x3Tests
             {
                 foreach (Point p in AllPoints)
                 {
-                    Compare(expected, actual, e => e.Play(p, color), $"Play{p} {color} on {Describe(position)}");
+                    Compare(expected, actual, e => e.Play(p, color), $"Play{p} {color} on {Diagram.Format(position)}");
                 }
 
-                Compare(expected, actual, e => e.Pass(color), $"Pass {color} on {Describe(position)}");
+                Compare(expected, actual, e => e.Pass(color), $"Pass {color} on {Diagram.Format(position)}");
             }
         }
 
@@ -93,10 +94,5 @@ public class Exhaustive3x3Tests
         {
             return null;
         }
-    }
-
-    private static string Describe(PositionSnapshot position)
-    {
-        return position.ToString().Split('\n')[0..Size].Aggregate((a, b) => $"{a}/{b}");
     }
 }

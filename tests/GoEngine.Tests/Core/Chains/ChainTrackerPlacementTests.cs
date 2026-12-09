@@ -298,6 +298,11 @@ public class ChainTrackerPlacementTests
 
     private static Point[] Points(int[] xy)
     {
+        if (xy.Length % 2 != 0)
+        {
+            throw new ArgumentException($"Coordinates come in x, y pairs; got {xy.Length} numbers.", nameof(xy));
+        }
+
         return [.. Enumerable.Range(0, xy.Length / 2).Select(i => new Point(xy[2 * i], xy[2 * i + 1]))];
     }
 }

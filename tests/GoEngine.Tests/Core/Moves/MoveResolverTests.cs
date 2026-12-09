@@ -170,13 +170,24 @@ public class MoveResolverTests
     [Theory]
     [InlineData(Color.Black)]
     [InlineData(Color.White)]
-    public void AcceptedPlay_GivesTurnToOpponent_AndResetsPasses(Color color)
+    public void AcceptedPlay_GivesTurnToOpponent(Color color)
     {
         Setup s = Create(Corners, toMove: Color.Black, consecutivePasses: 1);
 
         Assert.Equal(MoveResult.Success(0), s.Resolver.Play(new Point(2, 2), color));
 
         Assert.Equal(color.Opposite(), s.State.ToMove);
+    }
+
+    [Theory]
+    [InlineData(Color.Black)]
+    [InlineData(Color.White)]
+    public void AcceptedPlay_ResetsPasses(Color color)
+    {
+        Setup s = Create(Corners, toMove: Color.Black, consecutivePasses: 1);
+
+        Assert.Equal(MoveResult.Success(0), s.Resolver.Play(new Point(2, 2), color));
+
         Assert.Equal(0, s.State.ConsecutivePasses);
     }
 

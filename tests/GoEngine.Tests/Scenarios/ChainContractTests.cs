@@ -45,10 +45,20 @@ public abstract class ChainContractTests : EngineContractTests
             ".....",
             ".....");
 
-        AssertPoints([new(1, 1), new(2, 1), new(2, 2)], engine.GetChain(new Point(1, 1)));
-        AssertPoints(
-            [new(1, 0), new(2, 0), new(0, 1), new(3, 1), new(1, 2), new(3, 2), new(2, 3)],
-            engine.GetLiberties(new Point(1, 1)));
+        AssertMarked(
+            engine.GetChain(new Point(1, 1)),
+            ".....",
+            ".**..",
+            "..*..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 1)),
+            ".**..",
+            "*XX*.",
+            ".*X*.",
+            "..*..",
+            ".....");
     }
 
     // Rule 3.
@@ -61,9 +71,24 @@ public abstract class ChainContractTests : EngineContractTests
             "..X.",
             "....");
 
-        AssertPoints([new(1, 1)], engine.GetChain(new Point(1, 1)));
-        AssertPoints([new(2, 2)], engine.GetChain(new Point(2, 2)));
-        AssertPoints([new(1, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(1, 1)));
+        AssertMarked(
+            engine.GetChain(new Point(1, 1)),
+            "....",
+            ".*..",
+            "..X.",
+            "....");
+        AssertMarked(
+            engine.GetChain(new Point(2, 2)),
+            "....",
+            ".X..",
+            "..*.",
+            "....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 1)),
+            ".*..",
+            "*X*.",
+            ".*X.",
+            "....");
     }
 
     // Comment 3.
@@ -78,8 +103,16 @@ public abstract class ChainContractTests : EngineContractTests
             ".X.",
             "...");
 
-        AssertPoints([new(0, 0), new(1, 0), new(1, 1)], engine.GetChain(new Point(x, y)));
-        AssertPoints([new(2, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(x, y)));
+        AssertMarked(
+            engine.GetChain(new Point(x, y)),
+            "**.",
+            ".*.",
+            "...");
+        AssertMarked(
+            engine.GetLiberties(new Point(x, y)),
+            "XX*",
+            "*X*",
+            ".*.");
     }
 
     // Comment 3.
@@ -95,7 +128,12 @@ public abstract class ChainContractTests : EngineContractTests
         IReadOnlySet<Point> liberties = engine.GetLiberties(new Point(1, 0));
 
         Assert.Equal(6, liberties.Count);
-        AssertPoints([new(0, 0), new(2, 0), new(0, 1), new(3, 1), new(1, 2), new(2, 2)], liberties);
+        AssertMarked(
+            liberties,
+            "*X*.",
+            "*XX*",
+            ".**.",
+            "....");
     }
 
     // Rule 3 and comment 3.
@@ -107,10 +145,26 @@ public abstract class ChainContractTests : EngineContractTests
             "OXO",
             "...");
 
-        AssertPoints([new(1, 1)], engine.GetChain(new Point(1, 1)));
-        AssertPoints([new(1, 2)], engine.GetLiberties(new Point(1, 1)));
-        AssertPoints([new(1, 0)], engine.GetChain(new Point(1, 0)));
-        AssertPoints([new(0, 0), new(2, 0)], engine.GetLiberties(new Point(1, 0)));
+        AssertMarked(
+            engine.GetChain(new Point(1, 1)),
+            ".O.",
+            "O*O",
+            "...");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 1)),
+            ".O.",
+            "OXO",
+            ".*.");
+        AssertMarked(
+            engine.GetChain(new Point(1, 0)),
+            ".*.",
+            "OXO",
+            "...");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 0)),
+            "*O*",
+            "OXO",
+            "...");
     }
 
     // Rule 3.
@@ -122,9 +176,21 @@ public abstract class ChainContractTests : EngineContractTests
             "...",
             "...");
 
-        AssertPoints([new(0, 0)], engine.GetChain(new Point(0, 0)));
-        AssertPoints([new(2, 0)], engine.GetChain(new Point(2, 0)));
-        AssertPoints([new(1, 0), new(0, 1)], engine.GetLiberties(new Point(0, 0)));
+        AssertMarked(
+            engine.GetChain(new Point(0, 0)),
+            "*.X",
+            "...",
+            "...");
+        AssertMarked(
+            engine.GetChain(new Point(2, 0)),
+            "X.*",
+            "...",
+            "...");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "X*X",
+            "*..",
+            "...");
     }
 
     // Comment 3.
@@ -138,12 +204,20 @@ public abstract class ChainContractTests : EngineContractTests
             ".....",
             ".....");
 
-        AssertPoints(
-            [new(0, 0), new(1, 0), new(2, 0), new(0, 1), new(2, 1), new(0, 2), new(1, 2), new(2, 2)],
-            engine.GetChain(new Point(1, 2)));
-        AssertPoints(
-            [new(3, 0), new(1, 1), new(3, 1), new(3, 2), new(0, 3), new(1, 3), new(2, 3)],
-            engine.GetLiberties(new Point(1, 2)));
+        AssertMarked(
+            engine.GetChain(new Point(1, 2)),
+            "***..",
+            "*.*..",
+            "***..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 2)),
+            "XXX*.",
+            "X*X*.",
+            "XXX*.",
+            "***..",
+            ".....");
     }
 
     // Comment 3.
@@ -157,10 +231,20 @@ public abstract class ChainContractTests : EngineContractTests
             ".....",
             ".....");
 
-        AssertPoints([new(1, 1), new(2, 1), new(2, 2)], engine.GetChain(new Point(2, 2)));
-        AssertPoints(
-            [new(1, 0), new(2, 0), new(0, 1), new(3, 1), new(3, 2), new(2, 3)],
-            engine.GetLiberties(new Point(2, 2)));
+        AssertMarked(
+            engine.GetChain(new Point(2, 2)),
+            ".....",
+            ".**..",
+            ".X*..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 2)),
+            ".**..",
+            "*OO*.",
+            ".XO*.",
+            "..*..",
+            ".....");
     }
 
     // Rule 3.
@@ -186,8 +270,14 @@ public abstract class ChainContractTests : EngineContractTests
             "X.",
             "..");
 
-        AssertPoints([new(0, 0)], engine.GetChain(new Point(0, 0)));
-        AssertPoints([new(1, 0), new(0, 1)], engine.GetLiberties(new Point(0, 0)));
+        AssertMarked(
+            engine.GetChain(new Point(0, 0)),
+            "*.",
+            "..");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "X*",
+            "*.");
     }
 
     // Rule 1.
@@ -328,8 +418,16 @@ public abstract class ChainContractTests : EngineContractTests
             ".OO");
         IReadOnlySet<Point> black = engine.GetChain(new Point(0, 0));
 
-        AssertPoints([new(1, 2), new(2, 2)], engine.GetChain(new Point(2, 2)));
-        AssertPoints([new(0, 0), new(1, 0)], black);
+        AssertMarked(
+            engine.GetChain(new Point(2, 2)),
+            "XX.",
+            "...",
+            ".**");
+        AssertMarked(
+            black,
+            "**.",
+            "...",
+            ".OO");
     }
 
     // IGoEngine.
@@ -342,8 +440,16 @@ public abstract class ChainContractTests : EngineContractTests
             ".OO");
         IReadOnlySet<Point> black = engine.GetLiberties(new Point(0, 0));
 
-        AssertPoints([new(0, 2), new(1, 1), new(2, 1)], engine.GetLiberties(new Point(2, 2)));
-        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], black);
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 2)),
+            "XX.",
+            ".**",
+            "*OO");
+        AssertMarked(
+            black,
+            "XX*",
+            "**.",
+            ".OO");
     }
 
     // IGoEngine.
@@ -361,14 +467,26 @@ public abstract class ChainContractTests : EngineContractTests
             s.Clear();
         }
 
-        AssertPoints([new(0, 0), new(1, 0)], engine.GetChain(new Point(0, 0)));
+        AssertMarked(
+            engine.GetChain(new Point(0, 0)),
+            "**.",
+            "...",
+            "...");
 
         IReadOnlySet<Point> kept = engine.GetChain(new Point(0, 0));
 
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 0)));
 
-        AssertPoints([new(0, 0), new(1, 0), new(2, 0)], engine.GetChain(new Point(0, 0)));
-        AssertPoints([new(0, 0), new(1, 0)], kept);
+        AssertMarked(
+            engine.GetChain(new Point(0, 0)),
+            "***",
+            "...",
+            "...");
+        AssertMarked(
+            kept,
+            "**X",
+            "...",
+            "...");
     }
 
     // IGoEngine.
@@ -386,13 +504,25 @@ public abstract class ChainContractTests : EngineContractTests
             s.Clear();
         }
 
-        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], engine.GetLiberties(new Point(0, 0)));
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "XX*",
+            "**.",
+            "...");
 
         IReadOnlySet<Point> kept = engine.GetLiberties(new Point(0, 0));
 
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 1)));
 
-        AssertPoints([new(2, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(0, 0)));
-        AssertPoints([new(2, 0), new(0, 1), new(1, 1)], kept);
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "XX*",
+            "*X*",
+            ".*.");
+        AssertMarked(
+            kept,
+            "XX*",
+            "**.",
+            "...");
     }
 }

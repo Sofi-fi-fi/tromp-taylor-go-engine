@@ -131,10 +131,17 @@ public class BoardTests
     }
 
     [Fact]
-    public void Coloring_NewBoardIsEmpty_AndSetChangesOnlyThatPoint()
+    public void NewBoard_IsEmpty()
     {
         Board board = new(3);
+
         Assert.All(Enumerable.Range(0, board.PointCount), i => Assert.Equal(PointState.Empty, board[i]));
+    }
+
+    [Fact]
+    public void Set_ChangesOnlyThatPoint()
+    {
+        Board board = new(3);
 
         board[4] = PointState.Black;
         board[7] = PointState.White;
@@ -147,14 +154,23 @@ public class BoardTests
     }
 
     [Fact]
-    public void Clone_IsEqualAndIndependent()
+    public void Clone_IsEqual()
     {
         Board original = new(3);
         original[0] = PointState.Black;
 
         Board clone = original.Clone();
+
         Assert.Equal(original, clone);
         Assert.Equal(original.Size, clone.Size);
+    }
+
+    [Fact]
+    public void Clone_IsIndependent()
+    {
+        Board original = new(3);
+        original[0] = PointState.Black;
+        Board clone = original.Clone();
 
         clone[1] = PointState.White;
         Assert.Equal(PointState.Empty, original[1]);
@@ -195,16 +211,25 @@ public class BoardTests
     }
 
     [Fact]
-    public void Equals_DifferentSizeOrColor_IsNotEqual()
+    public void Equals_DifferentSize_IsNotEqual()
     {
         Assert.False(new Board(2).Equals(new Board(3)));
+    }
 
+    [Fact]
+    public void Equals_DifferentColor_IsNotEqual()
+    {
         Board black = new(3);
         Board white = new(3);
         black[0] = PointState.Black;
         white[0] = PointState.White;
-        Assert.False(black.Equals(white));
 
+        Assert.False(black.Equals(white));
+    }
+
+    [Fact]
+    public void Equals_Null_IsFalse()
+    {
         Assert.False(new Board(3).Equals(null));
         Assert.False(new Board(3).Equals((object?)null));
     }

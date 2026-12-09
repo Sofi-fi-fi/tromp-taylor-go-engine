@@ -73,6 +73,36 @@ public abstract class EngineContractTests
         }
     }
 
+    // The expected set is the '*' points. X, O and '.' only show the position for the reader and are not
+    // checked: AssertBoard checks boards.
+    protected static void AssertMarked(IReadOnlySet<Point> actual, params string[] rows)
+    {
+        List<Point> expected = [];
+        for (int y = 0; y < rows.Length; y++)
+        {
+            if (rows[y].Length != rows.Length)
+            {
+                throw new ArgumentException($"Row {y} has {rows[y].Length} points, expected {rows.Length}.", nameof(rows));
+            }
+
+            for (int x = 0; x < rows.Length; x++)
+            {
+                switch (rows[y][x])
+                {
+                    case '*':
+                        expected.Add(new Point(x, y));
+                        break;
+                    case '.' or 'X' or 'O':
+                        break;
+                    default:
+                        throw new ArgumentException($"Unknown point '{rows[y][x]}' at ({x}, {y}).", nameof(rows));
+                }
+            }
+        }
+
+        AssertPoints(expected, actual);
+    }
+
     protected static void AssertPoints(IEnumerable<Point> expected, IReadOnlySet<Point> actual)
     {
         Assert.Equal(Sorted(expected), Sorted(actual));
@@ -80,6 +110,11 @@ public abstract class EngineContractTests
 
     protected static Point[] Points(int[] xy)
     {
+        if (xy.Length % 2 != 0)
+        {
+            throw new ArgumentException($"Coordinates come in x, y pairs; got {xy.Length} numbers.", nameof(xy));
+        }
+
         return [.. Enumerable.Range(0, xy.Length / 2).Select(i => new Point(xy[2 * i], xy[2 * i + 1]))];
     }
 
@@ -152,9 +187,7 @@ public abstract class EngineContractTests
     // Rows joined by '/', then the non-board fields, so a failure shows which part differs.
     private static string Describe(PositionSnapshot s)
     {
-        string rows = string.Join('/', Enumerable.Range(0, s.Size).Select(y => new string([.. Enumerable.Range(0, s.Size)
-            .Select(x => s[new Point(x, y)] switch { PointState.Black => 'X', PointState.White => 'O', _ => '.' })])));
-        return $"{rows}, to move {s.ToMove}, passes {s.ConsecutivePasses}, removed B{s.BlackStonesRemoved} W{s.WhiteStonesRemoved}";
+        return $"{Diagram.Format(s)}, to move {s.ToMove}, passes {s.ConsecutivePasses}, removed B{s.BlackStonesRemoved} W{s.WhiteStonesRemoved}";
     }
 
     private static List<Point> Sorted(IEnumerable<Point> points)

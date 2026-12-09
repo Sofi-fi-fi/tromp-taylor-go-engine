@@ -18,9 +18,9 @@ public class ChainDifferentialTests
     [SeededProperty]
     public Property RandomColoring_ChainsAndLibertiesMatchReference()
     {
-        return Prop.ForAll(Colorings(), coloring =>
+        return Prop.ForAll(Colorings(), generated =>
         {
-            int size = (int)Math.Sqrt(coloring.Length);
+            (int size, PointState[] coloring) = generated;
             if (!TryLoadReference(size, coloring, out IGoEngine? reference))
             {
                 return Prop.Discard<bool>().ToProperty();
@@ -57,9 +57,9 @@ public class ChainDifferentialTests
     }
 
     // Empty points are weighted up on some boards so that fewer colourings are discarded.
-    private static Arbitrary<PointState[]> Colorings()
+    private static Arbitrary<(int Size, PointState[] Coloring)> Colorings()
     {
-        Gen<PointState[]> gen =
+        Gen<(int, PointState[])> gen =
             from size in Gen.Choose(RuleSet.MinTestSize, 9)
             from emptyWeight in Gen.Choose(1, 4)
             from points in Gen.Frequency(
@@ -67,7 +67,7 @@ public class ChainDifferentialTests
                     (1, Gen.Constant(PointState.Black)),
                     (1, Gen.Constant(PointState.White)))
                 .ArrayOf(size * size)
-            select points;
+            select (size, points);
         return Arb.From(gen);
     }
 
@@ -109,15 +109,10 @@ public class ChainDifferentialTests
             Point p = tracker.Board.PointAt(i);
             Assert.True(
                 reference.GetChain(p).SetEquals(tracker.Members(i).Take(coloring.Length + 1).Select(tracker.Board.PointAt)),
-                $"Chain differs at ({p.X}, {p.Y}) on {Describe(size, coloring)}.");
+                $"Chain differs at ({p.X}, {p.Y}) on {Diagram.Format(size, coloring)}.");
             Assert.True(
                 reference.GetLiberties(p).SetEquals(tracker.Liberties(i).Select(tracker.Board.PointAt)),
-                $"Liberties differ at ({p.X}, {p.Y}) on {Describe(size, coloring)}.");
+                $"Liberties differ at ({p.X}, {p.Y}) on {Diagram.Format(size, coloring)}.");
         }
-    }
-
-    private static string Describe(int size, PointState[] coloring)
-    {
-        return string.Join("/", coloring.Chunk(size).Select(row => string.Concat(row.Select(s => ".XO"[(int)s]))));
     }
 }

@@ -161,6 +161,7 @@ public abstract class SuperkoContractTests : EngineContractTests
         Assert.Equal(MoveResult.Success(1), engine.Play(new Point(2, 1)));
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(0, 2), Color.Black));
 
+        // The coloring the rejected suicide would have left (both Black stones removed): Superko if it was recorded.
         Assert.Equal(MoveResult.Success(3), engine.Play(new Point(2, 2)));
 
         AssertBoard(
