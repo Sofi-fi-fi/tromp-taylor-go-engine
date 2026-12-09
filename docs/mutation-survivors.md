@@ -11,14 +11,15 @@ Why each mutant that Stryker.NET leaves Survived or NoCoverage is accepted, and 
 | GoEngine.Core | 93.14% | 320 | 6 | 22 | 2 | 24 | 100 |
 | GoEngine.Reference | 94.66% | 120 | 4 | 5 | 2 | 5 | 42 |
 
-Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change. Under heavy machine load an accepted survivor can also time out, and the gate then reports its entry as no longer present: at `a567fbc` the first Core run did so for two entries, and a rerun on an idle machine matched the list.
+Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change. Under heavy machine load an accepted survivor can also time out (at `a567fbc` one local Core run did so for two entries); the gate accepts that, see Policy.
 
 Effect of the Reference filter, measured at `0211381` on the unfiltered report: none of the 122 detected Reference mutants had only `GoEngine.Tests.Core` tests in `killedBy` (35 had at least one, and each of those also had a test from another suite). None had only `GoEngine.Tests.Core` tests in `coveredBy`. The filtered run (356 tests instead of 414) has the same score and the same seven Reference survivors.
 
 ## Policy
 
 - Survivors stay in the score: nothing is excluded with `// Stryker disable` comments or the `ignore-mutations`, `ignore-methods`, `mutate`, `since`, `baseline` and `mutation-level` config keys, so the score is not inflated. `scripts/mutation.sh` refuses to run if any of them appears, and the checker fails on any Ignored mutant whose reason is not Stryker's "block already covered" filter.
-- The gate enforces the list: a run fails if the report has a Survived or NoCoverage mutant that the list does not accept, or if the list has an entry the report no longer has. Fixing a missing test therefore also means deleting its entry.
+- The gate enforces the list: a run fails if the report has a Survived or NoCoverage mutant that the list does not accept, or if the list has an entry with no matching mutant at all. Fixing a missing test therefore also means deleting its entry.
+- An entry is satisfied by a matching Survived, NoCoverage or Timeout mutant. A slow survivor can time out on a loaded machine or a slower CI runner without any test killing it, so a timeout must not fail its entry; the checker prints each one as an `info: allowlisted survivor timed out` line. A Timeout with no entry stays a detected mutant.
 - An entry needs one of the classes below. A survivor that fits none of them means a test is missing; the fix is a test, not a new entry.
 
 ## Classes

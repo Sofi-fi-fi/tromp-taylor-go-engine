@@ -23,6 +23,10 @@
 // - Whitespace in original and replacement is collapsed to single spaces, so reformatting does not count
 //   as a new survivor.
 // - Equal keys (e.g. the same message in two methods of one file) are matched by count.
+// - An allowlist entry is satisfied by a Survived, NoCoverage or Timeout mutant with its key. A slow survivor
+//   can time out on a loaded machine (CI runners are slower than a laptop), and a timed-out survivor is not
+//   a killed one, so its entry must not fail as "no longer present". Each such mutant gets an info line.
+//   A Timeout without an entry stays a detected mutant; only Survived and NoCoverage can be "not in allowlist".
 // - Each entry's class must be one of the classes listed under "## Classes" in <classes.md>
 //   (docs/mutation-survivors.md), so the reasons stay in one place and an entry cannot invent a class.
 // - Entries of other projects are validated but not matched: each run checks only its own project.
@@ -61,6 +65,7 @@ foreach (Entry e in allowlist)
 
 Dictionary<string, int> counts = [];
 List<Mutant> survivors = [];
+List<Mutant> timeouts = [];
 using (JsonDocument report = JsonDocument.Parse(File.ReadAllText(args[1])))
 {
     foreach (JsonProperty file in report.RootElement.GetProperty("files").EnumerateObject())
@@ -71,13 +76,12 @@ using (JsonDocument report = JsonDocument.Parse(File.ReadAllText(args[1])))
         {
             string status = m.GetProperty("status").GetString()!;
             counts[status] = counts.GetValueOrDefault(status) + 1;
-            JsonElement start = m.GetProperty("location").GetProperty("start");
-            JsonElement end = m.GetProperty("location").GetProperty("end");
-            int line = start.GetProperty("line").GetInt32();
+            int line = m.GetProperty("location").GetProperty("start").GetProperty("line").GetInt32();
             string mutator = m.GetProperty("mutatorName").GetString()!;
             if (status == "Timeout")
             {
                 Console.WriteLine($"timeout: {path}:{line} {mutator}");
+                timeouts.Add(new Mutant(KeyOf(project, path, mutator, m, lines), line, status));
             }
             else if (status == "Ignored")
             {
@@ -94,10 +98,7 @@ using (JsonDocument report = JsonDocument.Parse(File.ReadAllText(args[1])))
             }
             else if (status is "Survived" or "NoCoverage")
             {
-                string original = Cut(lines, line, start.GetProperty("column").GetInt32(),
-                    end.GetProperty("line").GetInt32(), end.GetProperty("column").GetInt32());
-                string replacement = m.TryGetProperty("replacement", out JsonElement r) ? r.GetString() ?? "" : "";
-                survivors.Add(new Mutant(new Key(project, path, mutator, Normalise(original), Normalise(replacement)), line, status));
+                survivors.Add(new Mutant(KeyOf(project, path, mutator, m, lines), line, status));
             }
         }
     }
@@ -125,11 +126,21 @@ Dictionary<Key, int> accepted = allowlist
     .GroupBy(e => new Key(e.Project, e.File, e.Mutator, Normalise(e.Original), Normalise(e.Replacement)))
     .ToDictionary(g => g.Key, g => g.Count());
 Dictionary<Key, List<Mutant>> found = survivors.GroupBy(s => s.Key).ToDictionary(g => g.Key, g => g.ToList());
+Dictionary<Key, List<Mutant>> timedOut = timeouts.GroupBy(s => s.Key).ToDictionary(g => g.Key, g => g.ToList());
 
 foreach (Key key in found.Keys.Union(accepted.Keys))
 {
     List<Mutant> here = found.GetValueOrDefault(key) ?? [];
     int allowed = accepted.GetValueOrDefault(key);
+
+    // Entries left over after the survivors are filled by timed-out mutants of the same key, if any.
+    List<Mutant> standIns = [.. (timedOut.GetValueOrDefault(key) ?? []).Take(Math.Max(0, allowed - here.Count))];
+    foreach (Mutant t in standIns)
+    {
+        Console.WriteLine($"info: allowlisted survivor timed out: {t.Key.File}:{t.Line} {Describe(t.Key)}");
+    }
+
+    here = [.. here, .. standIns];
     if (here.Count > allowed)
     {
         // Equal keys cannot be told apart, so every occurrence is listed.
@@ -199,6 +210,16 @@ static string Validate(Entry e, HashSet<string> classes, string root)
     }
 
     return e.Mutator.Length == 0 || Normalise(e.Original).Length == 0 ? "mutator and original must not be empty" : "";
+}
+
+static Key KeyOf(string project, string path, string mutator, JsonElement mutant, string[] lines)
+{
+    JsonElement start = mutant.GetProperty("location").GetProperty("start");
+    JsonElement end = mutant.GetProperty("location").GetProperty("end");
+    string original = Cut(lines, start.GetProperty("line").GetInt32(), start.GetProperty("column").GetInt32(),
+        end.GetProperty("line").GetInt32(), end.GetProperty("column").GetInt32());
+    string replacement = mutant.TryGetProperty("replacement", out JsonElement r) ? r.GetString() ?? "" : "";
+    return new Key(project, path, mutator, Normalise(original), Normalise(replacement));
 }
 
 // Stryker locations are 1-based; the end column is exclusive.
