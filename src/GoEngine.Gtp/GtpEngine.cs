@@ -6,7 +6,10 @@ internal sealed class GtpEngine
 {
     private readonly Dictionary<string, Command> _commands = new(StringComparer.Ordinal);
 
-    public GtpEngine(IGoEngineFactory factory)
+    // genmove's default seed; fixed so that a session replays identically.
+    public const int DefaultSeed = 20261127;
+
+    public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
@@ -23,10 +26,12 @@ internal sealed class GtpEngine
         });
 
         // Registered now so that the command list is complete; the game commands come next.
-        foreach (string name in (string[])["boardsize", "komi", "genmove"])
+        foreach (string name in (string[])["boardsize", "komi"])
         {
             Register(name, 1, _ => throw new NotImplementedException());
         }
+
+        Register("genmove", 1, _ => throw new NotImplementedException($"genmove, seed {seed}"));
 
         Register("play", 2, _ => throw new NotImplementedException());
         foreach (string name in (string[])["clear_board", "undo", "final_score", "showboard"])
