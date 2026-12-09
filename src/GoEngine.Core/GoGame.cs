@@ -3,62 +3,153 @@ namespace GoEngine.Core;
 /// <summary>The production <see cref="IGoEngine"/>; created through <see cref="GoGameFactory"/>.</summary>
 public sealed class GoGame : IGoEngine
 {
+    private readonly RuleSet _rules;
+    private readonly MoveJournal _journal = new();
+    private readonly ChainTracker _tracker;
+    private readonly GameState _state;
+    private readonly MoveResolver _resolver;
+
+    // Journal marks taken before each accepted Play or Pass; Undo rolls back to the latest. Empty after
+    // loading, so Undo stops at the loaded position.
+    private readonly Stack<int> _undoMarks = new();
+
     internal GoGame(RuleSet rules, PositionSnapshot position)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(position);
+        if (position.Size != rules.Size)
+        {
+            throw new ArgumentException("The position size differs from the rule set size.", nameof(position));
+        }
+
+        _rules = rules;
+        _tracker = new ChainTracker(rules.Size, _journal);
+        BoardView board = _tracker.Board;
+        for (int i = 0; i < board.PointCount; i++)
+        {
+            PointState state = position[board.PointAt(i)];
+            if (state != PointState.Empty)
+            {
+                _tracker.Place(i, state == PointState.Black ? Color.Black : Color.White);
+            }
+        }
+
+        // A chain without liberties cannot arise in a game; accepting one would make every later
+        // capture and suicide decision start from an impossible board.
+        for (int i = 0; i < board.PointCount; i++)
+        {
+            if (board[i] != PointState.Empty && _tracker.LibertyCount(i) == 0)
+            {
+                Point p = board.PointAt(i);
+                throw new ArgumentException($"The chain at ({p.X}, {p.Y}) has no liberties.", nameof(position));
+            }
+        }
+
+        _state = new GameState(
+            _journal, position.ToMove, position.ConsecutivePasses, position.BlackStonesRemoved, position.WhiteStonesRemoved);
+        _resolver = new MoveResolver(_tracker, _state, rules, _journal);
     }
 
     /// <inheritdoc/>
     public MoveResult Play(Point point)
     {
-        throw new NotImplementedException();
+        return Play(point, _state.ToMove);
     }
 
     /// <inheritdoc/>
     public MoveResult Play(Point point, Color color)
     {
-        throw new NotImplementedException();
+        ThrowIfUndefined(color);
+
+        int mark = _journal.Mark();
+        MoveResult result = _resolver.Play(point, color);
+        if (result.IsOk)
+        {
+            _undoMarks.Push(mark);
+        }
+
+        return result;
     }
 
     /// <inheritdoc/>
     public MoveResult Pass()
     {
-        throw new NotImplementedException();
+        return Pass(_state.ToMove);
     }
 
     /// <inheritdoc/>
     public MoveResult Pass(Color color)
     {
-        throw new NotImplementedException();
+        ThrowIfUndefined(color);
+        if (_state.IsOver)
+        {
+            return MoveResult.Rejected(MoveStatus.GameOver);
+        }
+
+        _undoMarks.Push(_journal.Mark());
+        _state.RecordPass(color);
+        return MoveResult.Success(0);
     }
 
     /// <inheritdoc/>
     public bool Undo()
     {
-        throw new NotImplementedException();
+        if (_undoMarks.Count == 0)
+        {
+            return false;
+        }
+
+        _journal.RollbackTo(_undoMarks.Pop());
+        return true;
     }
 
     /// <inheritdoc/>
+    /// <exception cref="NotImplementedException">Always: Core scoring is not implemented yet.</exception>
     public ScoreResult Score()
     {
-        throw new NotImplementedException();
+        throw new NotImplementedException("Core scoring is not implemented yet.");
     }
 
     /// <inheritdoc/>
     public PositionSnapshot Snapshot()
     {
-        throw new NotImplementedException();
+        // Board indices and snapshot coloring share the RowMajor layout.
+        BoardView board = _tracker.Board;
+        PointState[] coloring = new PointState[board.PointCount];
+        for (int i = 0; i < coloring.Length; i++)
+        {
+            coloring[i] = board[i];
+        }
+
+        return new PositionSnapshot(
+            _rules.Size, coloring, _state.ToMove, _state.ConsecutivePasses, _state.BlackStonesRemoved, _state.WhiteStonesRemoved);
     }
 
     /// <inheritdoc/>
     public IReadOnlySet<Point> GetChain(Point point)
     {
-        throw new NotImplementedException();
+        BoardView board = _tracker.Board;
+        return new HashSet<Point>(_tracker.Members(IndexOf(point)).Select(board.PointAt));
     }
 
     /// <inheritdoc/>
     public IReadOnlySet<Point> GetLiberties(Point point)
     {
-        throw new NotImplementedException();
+        BoardView board = _tracker.Board;
+        return new HashSet<Point>(_tracker.Liberties(IndexOf(point)).Select(board.PointAt));
+    }
+
+    private static void ThrowIfUndefined(Color color)
+    {
+        if (!Enum.IsDefined(color))
+        {
+            throw new ArgumentOutOfRangeException(nameof(color), color, "Undefined color.");
+        }
+    }
+
+    private int IndexOf(Point point)
+    {
+        // Board.IndexOf names its own parameter "point" too, so callers see the contract's ParamName.
+        return _tracker.Board.IndexOf(point);
     }
 }
