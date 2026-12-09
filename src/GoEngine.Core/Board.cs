@@ -39,15 +39,21 @@ internal sealed class Board : IEquatable<Board>
         set => _points[index] = value;
     }
 
-    // Unchecked: an off-board point is a move error that MoveResolver reports, not a Board concern.
+    // Checked, so a wrong index can never silently name another point; callers that must report an
+    // off-board move (MoveResolver) ask Contains first.
     public int IndexOf(Point point)
     {
+        if (!Contains(point))
+        {
+            throw new ArgumentOutOfRangeException(nameof(point), point, "The point is outside the board.");
+        }
+
         return RowMajor.Index(Size, point.X, point.Y);
     }
 
     public bool Contains(Point point)
     {
-        throw new NotImplementedException();
+        return point.X >= 0 && point.X < Size && point.Y >= 0 && point.Y < Size;
     }
 
     public Point PointAt(int index)

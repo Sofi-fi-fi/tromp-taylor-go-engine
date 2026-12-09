@@ -38,8 +38,8 @@ internal sealed class ChainTracker
         _liberties = new HashSet<int>?[count];
     }
 
-    // The tracked board. Read it only: a write would bypass the chain bookkeeping.
-    public Board Board => _board;
+    // Read-only, so no caller can change a color behind the chain bookkeeping.
+    public BoardView Board => new(_board);
 
     public void Place(int index, Color color)
     {
@@ -117,7 +117,7 @@ internal sealed class ChainTracker
         while (current != index);
     }
 
-    // The live set of the chain's root: valid until the next Place or RemoveChain.
+    // A copy, so a kept result never changes; the move path uses LibertyCount and copies nothing.
     public IReadOnlySet<int> Liberties(int index)
     {
         if (_board[index] == PointState.Empty)
@@ -125,17 +125,29 @@ internal sealed class ChainTracker
             return FrozenSet<int>.Empty;
         }
 
-        return LibertySet(Root(index));
+        return new HashSet<int>(LibertySet(Root(index)));
     }
 
     public int LibertyCount(int index)
     {
-        throw new NotImplementedException();
+        return _board[index] == PointState.Empty ? 0 : LibertySet(Root(index)).Count;
     }
 
     public ChainTrackerState CaptureState()
     {
-        throw new NotImplementedException();
+        PointState[] points = new PointState[_board.PointCount];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] = _board[i];
+        }
+
+        return new ChainTrackerState(
+            _board.Size,
+            points,
+            [.. _parent],
+            [.. _stoneCount],
+            [.. _next],
+            [.. _liberties.Select(set => set is null ? null : set.Order().ToArray())]);
     }
 
     // Removes the whole chain containing index and returns its stone count.

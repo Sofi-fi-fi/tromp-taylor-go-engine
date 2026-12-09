@@ -6,7 +6,7 @@ using Xunit;
 
 namespace GoEngine.Tests.Core.Chains;
 
-// Design §5: incremental liberties equal a full recount.
+// Design §5: incremental liberties equal a full recount, and the hidden arrays pass the checker.
 public class ChainTrackerRecountTests
 {
     [SeededProperty]
@@ -20,6 +20,8 @@ public class ChainTrackerRecountTests
             {
                 TrackerOperations.Apply(tracker, operations[step]);
                 AssertMatchesRecount(tracker, step);
+                IReadOnlyList<string> violations = ChainTrackerChecker.Validate(tracker.CaptureState());
+                Assert.True(violations.Count == 0, $"After step {step}: {string.Join("; ", violations)}");
             }
         });
     }
@@ -27,7 +29,7 @@ public class ChainTrackerRecountTests
     // The recount uses only the board colouring: a flood fill from each stone.
     private static void AssertMatchesRecount(ChainTracker tracker, int step)
     {
-        Board board = tracker.Board;
+        BoardView board = tracker.Board;
         for (int i = 0; i < board.PointCount; i++)
         {
             if (board[i] == PointState.Empty)

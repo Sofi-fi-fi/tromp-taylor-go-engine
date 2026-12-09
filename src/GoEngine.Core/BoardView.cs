@@ -4,34 +4,36 @@ namespace GoEngine.Core;
 // interface reference can be cast back to Board and written to, a struct holding it privately cannot.
 internal readonly struct BoardView
 {
+    private readonly Board _board;
+
     public BoardView(Board board)
     {
-        throw new NotImplementedException();
+        _board = board;
     }
 
-    public int Size => throw new NotImplementedException();
+    public int Size => _board.Size;
 
-    public int PointCount => throw new NotImplementedException();
+    public int PointCount => _board.PointCount;
 
-    public PointState this[int index] => throw new NotImplementedException();
+    public PointState this[int index] => _board[index];
 
     public int IndexOf(Point point)
     {
-        throw new NotImplementedException();
+        return _board.IndexOf(point);
     }
 
     public Point PointAt(int index)
     {
-        throw new NotImplementedException();
+        return _board.PointAt(index);
     }
 
     public bool Contains(Point point)
     {
-        throw new NotImplementedException();
+        return _board.Contains(point);
     }
 
     public ReadOnlySpan<int> Neighbours(int index)
     {
-        throw new NotImplementedException();
+        return _board.Neighbours(index);
     }
 }
