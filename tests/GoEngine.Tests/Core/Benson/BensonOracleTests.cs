@@ -7,8 +7,9 @@ using Xunit.Abstractions;
 
 namespace GoEngine.Tests.Core.Benson;
 
-// Design §5: a chain Benson marks pass-alive cannot be captured by any sequence of opponent moves. Benson is
-// sufficient, not necessary, so chains the oracle cannot capture but Benson does not mark are only reported.
+// Design §5: a chain Benson marks pass-alive cannot be captured by any sequence of opponent moves. Benson's
+// theorem makes this an exact characterization, so the converse is checked too: every chain the oracle cannot
+// capture is marked. A chain whose search hit the budget proves nothing either way; it is only counted.
 public class BensonOracleTests(ITestOutputHelper output)
 {
     // 3x3 colorings without a liberty-less chain, as in Exhaustive3x3Tests.
@@ -19,7 +20,7 @@ public class BensonOracleTests(ITestOutputHelper output)
     private static readonly PointState[] States = [PointState.Empty, PointState.Black, PointState.White];
 
     [Fact]
-    public void Every3x3Coloring_PassAliveChainsAreNotCapturable()
+    public void Every3x3Coloring_PassAliveExactlyWhenOracleCannotCapture()
     {
         const int size = 3;
         Tally tally = new();
@@ -49,7 +50,7 @@ public class BensonOracleTests(ITestOutputHelper output)
 
     [Fact]
     [Trait(TestCategory.Name, TestCategory.Exhaustive)]
-    public void Sampled4x4Colorings_PassAliveChainsAreNotCapturable()
+    public void Sampled4x4Colorings_PassAliveExactlyWhenOracleCannotCapture()
     {
         // All 3^16 colorings would take days with the oracle, so a fixed-seed sample of legal ones.
         const int size = 4;
@@ -108,13 +109,15 @@ public class BensonOracleTests(ITestOutputHelper output)
                 {
                     tally.PassAlive++;
                 }
-                else if (oracle.Verdict(stone) == OracleVerdict.NotCapturable)
-                {
-                    tally.SurvivesButNotMarked++;
-                }
                 else if (oracle.Verdict(stone) == OracleVerdict.Unknown)
                 {
                     tally.Unknown++;
+                }
+                else
+                {
+                    Assert.True(
+                        oracle.Verdict(stone) == OracleVerdict.Capturable,
+                        $"{color} {stone} is not capturable by the oracle but not pass-alive by Benson on {Diagram.Format(position)}.");
                 }
             }
         }
@@ -145,14 +148,12 @@ public class BensonOracleTests(ITestOutputHelper output)
     {
         output.WriteLine(
             $"{what}: {positions} positions x 2 colors in {watch.Elapsed.TotalSeconds:F1} s; pass-alive chains " +
-            $"{tally.PassAlive}; not capturable but not marked {tally.SurvivesButNotMarked}; oracle budget hit {tally.Unknown}.");
+            $"{tally.PassAlive}; chains with the oracle budget hit {tally.Unknown}.");
     }
 
     private sealed class Tally
     {
         public int PassAlive { get; set; }
-
-        public int SurvivesButNotMarked { get; set; }
 
         public int Unknown { get; set; }
     }
