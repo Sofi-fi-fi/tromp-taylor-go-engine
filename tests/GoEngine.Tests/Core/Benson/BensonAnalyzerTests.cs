@@ -1,6 +1,7 @@
 using GoEngine.Core;
 using GoEngine.Tests.Support;
 using Xunit;
+using static GoEngine.Tests.Core.Benson.BensonBoards;
 
 namespace GoEngine.Tests.Core.Benson;
 
@@ -194,28 +195,6 @@ public class BensonAnalyzerTests
     private static Point[] Stones(PositionSnapshot position, PointState state)
     {
         return [.. AllPoints(position.Size).Where(p => position[p] == state)];
-    }
-
-    private static Point[] Sorted(IEnumerable<Point> points)
-    {
-        return [.. points.OrderBy(p => p.Y).ThenBy(p => p.X)];
-    }
-
-    private static IEnumerable<Point> AllPoints(int size)
-    {
-        return Enumerable.Range(0, size * size).Select(i => new Point(i % size, i / size));
-    }
-
-    private static PositionSnapshot SwapColors(PositionSnapshot position)
-    {
-        PointState[] coloring = [.. AllPoints(position.Size).Select(p => position[p] switch
-        {
-            PointState.Black => PointState.White,
-            PointState.White => PointState.Black,
-            _ => PointState.Empty,
-        })];
-
-        return new PositionSnapshot(position.Size, coloring, position.ToMove.Opposite(), 0, 0, 0);
     }
 
     // The given rows in the top-left corner of an otherwise empty board.
