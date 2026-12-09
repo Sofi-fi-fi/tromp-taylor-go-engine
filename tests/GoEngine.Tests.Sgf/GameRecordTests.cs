@@ -148,16 +148,17 @@ public class GameRecordTests
     [InlineData(true)]
     public void Replay_Suicide_FollowsTheEngineRules(bool allowSuicide)
     {
-        // Black at (0,0) with White on (1,0) and (0,1) has no liberty.
+        // Black's chain on aa and ab, surrounded by White on ba, bb and ac, has no liberty.
+        // Two stones, so the board after the suicide is new; a one-stone suicide would be superko.
         GameRecord record = SgfGameMapper.ToRecord(
-            Assert.Single(SgfParser.Parse("(;SZ[9];W[ba];W[ab];B[aa];W[ee])").GameTrees),
+            Assert.Single(SgfParser.Parse("(;SZ[9];B[aa];W[ba];W[bb];W[ac];B[ab];W[ee])").GameTrees),
             allowSuicide);
 
         IReadOnlyList<MoveResult> results = record.Replay(Engines.NewGame(record.Rules));
 
-        MoveResult expected = allowSuicide ? MoveResult.SelfCapture(1) : MoveResult.Rejected(MoveStatus.Suicide);
-        Assert.Equal(expected, results[2]);
-        Assert.Equal(allowSuicide ? 4 : 3, results.Count);
+        MoveResult expected = allowSuicide ? MoveResult.SelfCapture(2) : MoveResult.Rejected(MoveStatus.Suicide);
+        Assert.Equal(expected, results[4]);
+        Assert.Equal(allowSuicide ? 6 : 5, results.Count);
     }
 
     [Fact]
