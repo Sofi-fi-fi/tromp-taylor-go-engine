@@ -1,0 +1,15 @@
+# Defect 13: Captured counts removed chains, not removed stones.
+diff --git a/src/GoEngine.Core/MoveResolver.cs b/src/GoEngine.Core/MoveResolver.cs
+index 159eac3..6514238 100644
+--- a/src/GoEngine.Core/MoveResolver.cs
++++ b/src/GoEngine.Core/MoveResolver.cs
+@@ -50,7 +50,8 @@ internal sealed class MoveResolver
+         {
+             if (_tracker.Board[n] == opponent && _tracker.LibertyCount(n) == 0)
+             {
+-                captured += _tracker.RemoveChain(n);
++                _tracker.RemoveChain(n);
++                captured++;
+             }
+         }
+ 

@@ -26,6 +26,7 @@ Effect of the Reference filter, measured on the unfiltered report: none of the 1
 - **Equivalent (hash)**: a deleted `hash.Add(...)` in `GetHashCode`. A hash that leaves out a field is still correct, because equal objects still get equal hashes. Distribution quality is not part of the contract.
 - **Defensible (message)**: an exception message replaced by `""`. Tests check the exception type and, where the exception has one, `ParamName`. Messages are for people, and no Core or Reference test reads `Message`.
 - **Defensible (tie-break)**: `>=` → `>` in `ChainTracker.Union`. This only changes which root wins when both chains have the same stone count. Union by stone count is correct with either tie-break: the swap of `_next` and the merge of liberties are symmetric.
+- **Equivalent (unobservable)**: a mutant that changes no output for any input, in the test-only `ChainTrackerChecker`. Two: the initial `roots[i] = -1` → `+1` is overwritten for every stone and never read for an empty point; and the cycle bound `steps <= count` → `<` still allows `count` steps, while a parent path without a cycle has at most `count - 1` links. Proposed in stage 5, group 13: unlike the hash class, these are not about a contract, so they get a class of their own instead of a test that cannot exist.
 - **Defensible (NoCoverage guard)**: the guard in `Grid.Reaches`. It is unreachable for correct callers: `ReferenceEngine` (position check) and `Grid` (stone removal) ask whether a stone reaches Empty, and scoring asks whether an empty point reaches Black or White, so no caller passes a point of the target colour. It is a guard in the oracle, not behaviour that differential tests compare.
 
 ## The list
@@ -41,4 +42,4 @@ The accepted survivors are listed in [tests/GoEngine.Tests/mutation-survivors.js
 - `class` must be one of the class names above, exactly as written in bold; the checker reads them from this file.
 - `bash scripts/mutation.sh` runs `scripts/check-mutation-report.cs` after each project's run. It prints every mismatch with its current `file:line`: a survivor that is not in the list, or an entry the report no longer has. For a new survivor it also prints a ready entry with `"class": "?"`.
 
-Today: Core 19 entries (8 Equivalent (hash), 10 Defensible (message), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).
+Today: Core 28 entries (10 Equivalent (hash), 15 Defensible (message), 1 Defensible (tie-break), 2 Equivalent (unobservable)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).

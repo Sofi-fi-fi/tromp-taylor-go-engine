@@ -146,8 +146,24 @@ public class ChainTrackerRollbackTests
         int later = journal.Mark();
         journal.RollbackTo(start);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => journal.RollbackTo(later));
-        Assert.Throws<ArgumentOutOfRangeException>(() => journal.RollbackTo(-1));
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(() => journal.RollbackTo(later));
+
+        // Without the guard, List.RemoveRange throws the same type, naming "count".
+        Assert.Equal("mark", ex.ParamName);
+    }
+
+    // Catches: a missing guard; the undo loop would undo every entry before List's indexer threw.
+    [Fact]
+    public void RollbackToNegativeMark_ThrowsAndChangesNothing()
+    {
+        (ChainTracker tracker, MoveJournal journal) = Create(3);
+        Place(tracker, Color.Black, 0, 0);
+        ChainTrackerState before = tracker.CaptureState();
+
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(() => journal.RollbackTo(-1));
+
+        Assert.Equal("mark", ex.ParamName);
+        Assert.Equal(before, tracker.CaptureState());
     }
 
     [SeededProperty]

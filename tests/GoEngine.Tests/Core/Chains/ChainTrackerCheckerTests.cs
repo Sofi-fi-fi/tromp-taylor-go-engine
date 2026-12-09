@@ -40,7 +40,10 @@ public class ChainTrackerCheckerTests
         int[] parent = [.. state.Parent];
         parent[black.First] = white;
 
-        AssertReported(state with { Parent = parent });
+        AssertReported(
+            state with { Parent = parent },
+            $"Parent link from {black.First} (chain of {black.First}) leaves its color.",
+            $"Stone {black.First} is connected to root {black.Root} but its parent links lead to -1.");
     }
 
     [Fact]
@@ -51,7 +54,28 @@ public class ChainTrackerCheckerTests
         parent[black.First] = black.Second;
         parent[black.Second] = black.First;
 
-        AssertReported(state with { Parent = parent });
+        AssertReported(
+            state with { Parent = parent },
+            $"Parent links from {black.First} reach no root.",
+            $"Parent links from {black.Second} reach no root.",
+            $"Stone {black.First} is connected to root {black.Root} but its parent links lead to -1.",
+            $"Stone {black.Second} is connected to root {black.Root} but its parent links lead to -1.");
+    }
+
+    // Catches: an unchecked parent index, which would throw instead of being reported.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(25)]
+    public void ParentOffTheBoard_IsReported(int parentIndex)
+    {
+        (ChainTrackerState state, Chain black, _) = Sample();
+        int[] parent = [.. state.Parent];
+        parent[black.First] = parentIndex;
+
+        AssertReported(
+            state with { Parent = parent },
+            $"Parent link from {black.First} (chain of {black.First}) leaves its color.",
+            $"Stone {black.First} is connected to root {black.Root} but its parent links lead to -1.");
     }
 
     [Fact]
@@ -61,7 +85,7 @@ public class ChainTrackerCheckerTests
         int[]?[] liberties = [.. state.Liberties];
         liberties[black.Root] = null;
 
-        AssertReported(state with { Liberties = liberties });
+        AssertReported(state with { Liberties = liberties }, $"Root {black.Root} has no liberty set.");
     }
 
     [Fact]
@@ -71,7 +95,7 @@ public class ChainTrackerCheckerTests
         int[]?[] liberties = [.. state.Liberties];
         liberties[black.First] = [.. state.Liberties[black.Root]!];
 
-        AssertReported(state with { Liberties = liberties });
+        AssertReported(state with { Liberties = liberties }, $"Non-root {black.First} has a liberty set.");
     }
 
     // Catches: a checker that looks at liberty sets of stones only.
@@ -82,7 +106,7 @@ public class ChainTrackerCheckerTests
         int[]?[] liberties = [.. state.Liberties];
         liberties[24] = [];
 
-        AssertReported(state with { Liberties = liberties });
+        AssertReported(state with { Liberties = liberties }, "Empty point 24 has a liberty set.");
     }
 
     [Fact]
@@ -92,7 +116,9 @@ public class ChainTrackerCheckerTests
         int[] count = [.. state.StoneCount];
         count[black.Root]++;
 
-        AssertReported(state with { StoneCount = count });
+        AssertReported(
+            state with { StoneCount = count },
+            $"Ring from root {black.Root} has 3 members, stone count is 4.");
     }
 
     // Ring and stone count agree (root and First only), but the flood fill has Second too.
@@ -105,7 +131,42 @@ public class ChainTrackerCheckerTests
         next[black.First] = black.Root;
         count[black.Root] = 2;
 
-        AssertReported(state with { Next = next, StoneCount = count });
+        AssertReported(
+            state with { Next = next, StoneCount = count },
+            $"Ring from root {black.Root} differs from its flood fill.");
+    }
+
+    // Catches: an unchecked next index, which would throw instead of being reported.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(25)]
+    public void RingLeavingTheBoard_IsReported(int nextIndex)
+    {
+        (ChainTrackerState state, Chain black, _) = Sample();
+        int[] next = [.. state.Next];
+        next[black.First] = nextIndex;
+
+        AssertReported(
+            state with { Next = next },
+            $"Ring from root {black.Root} does not return to it.",
+            $"Ring from root {black.Root} has 2 members, stone count is 3.",
+            $"Ring from root {black.Root} differs from its flood fill.");
+    }
+
+    // First and Second loop without the root: the walk stops after PointCount + 1 = 26 members. Their set
+    // equals the flood fill, so only the member count tells the ring apart from it.
+    [Fact]
+    public void RingLoopingWithoutTheRoot_IsReported()
+    {
+        (ChainTrackerState state, Chain black, _) = Sample();
+        int[] next = [.. state.Next];
+        next[black.Second] = black.First;
+
+        AssertReported(
+            state with { Next = next },
+            $"Ring from root {black.Root} does not return to it.",
+            $"Ring from root {black.Root} has 26 members, stone count is 3.",
+            $"Ring from root {black.Root} differs from its flood fill.");
     }
 
     [Fact]
@@ -115,7 +176,7 @@ public class ChainTrackerCheckerTests
         int[]?[] liberties = [.. state.Liberties];
         liberties[black.Root] = [.. state.Liberties[black.Root]!.Skip(1)];
 
-        AssertReported(state with { Liberties = liberties });
+        AssertReported(state with { Liberties = liberties }, $"Liberties of root {black.Root} differ from a recount.");
     }
 
     // (4, 4) is empty but touches no black stone.
@@ -126,12 +187,25 @@ public class ChainTrackerCheckerTests
         int[]?[] liberties = [.. state.Liberties];
         liberties[black.Root] = [.. state.Liberties[black.Root]!.Append(24).Order()];
 
-        AssertReported(state with { Liberties = liberties });
+        AssertReported(state with { Liberties = liberties }, $"Liberties of root {black.Root} differ from a recount.");
     }
 
-    private static void AssertReported(ChainTrackerState corrupted)
+    // The same set with one liberty twice.
+    [Fact]
+    public void DuplicateLiberty_IsReported()
     {
-        Assert.NotEmpty(ChainTrackerChecker.Validate(corrupted));
+        (ChainTrackerState state, Chain black, _) = Sample();
+        int[]?[] liberties = [.. state.Liberties];
+        int[] own = state.Liberties[black.Root]!;
+        liberties[black.Root] = [.. own.Append(own[0]).Order()];
+
+        AssertReported(state with { Liberties = liberties }, $"Liberties of root {black.Root} differ from a recount.");
+    }
+
+    // Exactly these violations, in any order: a corruption reported only through a side effect does not count.
+    private static void AssertReported(ChainTrackerState corrupted, params string[] expected)
+    {
+        Assert.Equal(expected.Order(StringComparer.Ordinal), ChainTrackerChecker.Validate(corrupted).Order(StringComparer.Ordinal));
     }
 
     // Black chain of three in ring order Root -> First -> Second; White (2, 1)-(2, 2); (4, 4) was

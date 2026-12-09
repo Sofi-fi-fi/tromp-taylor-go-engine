@@ -331,6 +331,36 @@ public abstract class ChainContractTests : EngineContractTests
         Assert.Equal(position, engine.Snapshot());
     }
 
+    // IGoEngineFactory.
+    [Fact]
+    public void NewGame_NullRules_Throws()
+    {
+        ArgumentNullException ex = Assert.Throws<ArgumentNullException>(() => Factory.NewGame(null!));
+
+        Assert.Equal("rules", ex.ParamName);
+    }
+
+    // IGoEngineFactory.
+    [Fact]
+    public void Loading_NullRules_Throws()
+    {
+        PositionSnapshot position = Diagram.Parse("...", "...", "...");
+
+        ArgumentNullException ex = Assert.Throws<ArgumentNullException>(() => Factory.Load(null!, position));
+
+        Assert.Equal("rules", ex.ParamName);
+    }
+
+    // IGoEngineFactory.
+    [Fact]
+    public void Loading_NullPosition_Throws()
+    {
+        ArgumentNullException ex = Assert.Throws<ArgumentNullException>(
+            () => Factory.Load(RuleSet.CreateForTests(3), null!));
+
+        Assert.Equal("position", ex.ParamName);
+    }
+
     // Rule 1.
     [Fact]
     public void Loading_SizeDifferentFromRules_Throws()

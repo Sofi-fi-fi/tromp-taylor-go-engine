@@ -30,7 +30,8 @@ public abstract class MovePropertyTests : EngineContractTests
     }
 
     // PP4 (R7): a reached position loads into an engine with the same snapshot, chains and liberties, that
-    // answers every Play alike. Only Superko may differ: the loaded engine has no earlier history.
+    // answers every Play alike and cannot be undone. Only Superko may differ: the loaded engine has no
+    // earlier history.
     [SeededProperty]
     public Property ReachedPosition_LoadsIntoEquivalentEngine()
     {
@@ -55,6 +56,10 @@ public abstract class MovePropertyTests : EngineContractTests
                     }
                 }
             }
+
+            // IGoEngineFactory: Undo stops at the loaded position.
+            Assert.False(loaded.Undo(), "Undo went past the loaded position.");
+            Assert.Equal(position, loaded.Snapshot());
         });
     }
 
