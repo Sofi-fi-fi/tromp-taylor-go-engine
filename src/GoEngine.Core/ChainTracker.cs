@@ -28,6 +28,12 @@ internal sealed class ChainTracker
     // point can touch the same chain from several sides and must count once.
     private readonly HashSet<int>?[] _liberties;
 
+    public ChainTracker(int size, MoveJournal journal)
+        : this(size)
+    {
+        _ = journal;
+    }
+
     public ChainTracker(int size)
     {
         _board = new Board(size);
