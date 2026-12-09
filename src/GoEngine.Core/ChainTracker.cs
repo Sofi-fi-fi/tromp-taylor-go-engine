@@ -45,8 +45,15 @@ internal sealed class ChainTracker
         _liberties = new HashSet<int>?[count];
     }
 
+    public ChainTracker(int size, MoveJournal journal, ZobristTable keys)
+    {
+        throw new NotImplementedException();
+    }
+
     // Read-only, so no caller can change a color behind the chain bookkeeping.
     public BoardView Board => new(_board);
+
+    public ulong Hash => throw new NotImplementedException();
 
     public void Place(int index, Color color)
     {

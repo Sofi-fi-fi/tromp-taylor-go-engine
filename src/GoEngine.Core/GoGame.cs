@@ -57,6 +57,11 @@ internal sealed class GoGame : IGoEngine
         _resolver = new MoveResolver(_tracker, _state, rules);
     }
 
+    internal GoGame(RuleSet rules, PositionSnapshot position, ZobristTable keys)
+    {
+        throw new NotImplementedException();
+    }
+
     // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
     internal MoveJournal Journal => _journal;
 
