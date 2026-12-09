@@ -59,6 +59,21 @@ internal static class RandomGames
         return Arb.From(GamesWithStart(maxSize), Shrink);
     }
 
+    // Core loads the start, or starts from the empty board when the start has a chain without liberties.
+    public static GoGame StartCore(RandomGame game, ZobristTable keys)
+    {
+        RuleSet rules = RuleSet.CreateForTests(game.Size, allowSuicide: game.AllowSuicide);
+        PositionSnapshot empty = new(game.Size, new PointState[game.Size * game.Size], Color.Black, 0, 0, 0);
+        try
+        {
+            return new GoGame(rules, game.Start ?? empty, keys);
+        }
+        catch (ArgumentException)
+        {
+            return new GoGame(rules, empty, keys);
+        }
+    }
+
     // The result and the color that moved, or null for an Undo.
     public static (MoveResult Result, Color Color)? Apply(IGoEngine engine, EngineAction action)
     {

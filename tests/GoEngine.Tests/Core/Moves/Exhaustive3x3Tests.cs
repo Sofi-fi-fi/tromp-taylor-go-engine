@@ -7,7 +7,8 @@ namespace GoEngine.Tests.Core.Moves;
 
 // Every legal 3x3 coloring, each color on every point and a pass for each color, Core against the
 // Reference: with suicide forbidden and allowed (a single-stone suicide is then Superko against the loaded
-// coloring), and loaded with no pass or one pass already made (a pass then ends the game).
+// coloring), and loaded with no pass or one pass already made (a pass then ends the game). Each loaded coloring
+// is scored by both engines too.
 public class Exhaustive3x3Tests
 {
     private const int Size = 3;
@@ -51,6 +52,10 @@ public class Exhaustive3x3Tests
             }
 
             legal++;
+            ScoreResult expectedScore = expected.Score();
+            ScoreResult actualScore = actual.Score();
+            Assert.True(expectedScore == actualScore, $"Score on {Diagram.Format(position)}: Reference {expectedScore}, Core {actualScore}.");
+
             foreach (Color color in new[] { Color.Black, Color.White })
             {
                 foreach (Point p in AllPoints)

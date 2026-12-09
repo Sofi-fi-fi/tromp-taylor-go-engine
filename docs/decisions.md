@@ -15,6 +15,8 @@ implemented.
 6. [Read-only BoardView and checked IndexOf](#6-read-only-boardview-and-checked-indexof)
 7. [Review of the move engine: oracle placement, rollback point, loads, visibility](#7-review-of-the-move-engine-oracle-placement-rollback-point-loads-visibility)
 8. [Positional superko](#8-positional-superko)
+9. [Area scoring](#9-area-scoring)
+10. [SGF layer](#10-sgf-layer)
 
 ## 1. Move journal and place-and-rollback
 
@@ -71,9 +73,8 @@ which chain before the merge, which is the kind of logic the journal exists to a
 **Decision.** `IGoEngineFactory` is public in GoEngine.Core, next to `IGoEngine`, with
 `NewGame(RuleSet rules)` and `Load(RuleSet rules, PositionSnapshot position)`.
 - **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference). `GoGameFactory` and
-  `GoGame` stay internal while Core lacks superko and scoring, because a public factory must not hand out an
-  engine that breaks the `IGoEngine` contract; they are made public when area scoring is added and the contract is fully
-  implemented.
+  `GoGame` were internal while Core lacked superko and scoring, because a public factory must not hand out an
+  engine that breaks the `IGoEngine` contract; they became public with area scoring (§9.5).
 - **Load conditions:**
   - A null argument throws `ArgumentNullException`.
   - A position whose size differs from the rule set throws `ArgumentException`.
@@ -161,7 +162,8 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
   every rejected result. `MoveResolver` takes no mark and never rolls back.
 - **Loads outside the journal:** a load places its stones with `ChainTracker.Place` and then clears the
   journal (`MoveJournal.Clear`), so the journal is empty right after a load.
-- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` are internal (see §3).
+- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` were internal until area
+  scoring completed the contract (see §3 and §9.5).
 
 **Why.**
 - **Checker:** it is a test oracle, like the Reference. Kept in `src/`, it counted towards Core lines,
@@ -258,3 +260,216 @@ engines.
 **Why.** It follows from the check order in design.md §3 (Suicide before Superko applies only when suicide
 is forbidden) and the positional definition. Stating it lets a test catch an engine that skips the superko
 check for self-capturing moves.
+
+## 9. Area scoring
+
+**Refines:** design.md §2 "Domain" (Terms: Area scoring, Reach), §3 "Rule decisions" (Scoring; Dead
+stones), §4 "Architecture" (Key principles: Single contract; Main Core types: AreaScorer) and §6 "Testing
+strategy" (Bug-lab row 19; Performance tests: scoring).
+
+### 9.1 One pass over empty regions
+
+**Decision.** `AreaScorer` (internal) reads the board through `BoardView` and makes one pass over the
+points. A stone counts for its color. An empty point not yet visited starts a flood fill (4-neighbours) of
+its whole empty region, which records the colors the region borders: only Black → Black's, only White →
+White's, both or neither → neutral. The fill uses an explicit stack, and the visited flags and stack are
+arrays reused by every call.
+
+**Why.**
+- All points of one empty region reach exactly the same colors, so judging the region once gives the same
+  result as judging each point, and visits each empty point once: O(N²) per score.
+- The Reference judges every empty point by its own reach search (rule 3's wording). That is O(N⁴) on an
+  open board and is the defect of bug-lab row 19; it stays in the Reference on purpose, because an oracle
+  should share no region bookkeeping with Core.
+- An explicit stack: a 19×19 region can be 361 points deep. Reused arrays: scoring allocates nothing.
+
+### 9.2 Visit counter
+
+**Decision.** `AreaScorer.Visits` (internal) counts the empty points visited by the latest `Score`. A test
+checks that it equals the number of empty points on 3×3, 9×9 and 19×19 boards filled stone by stone from
+empty to one point short of full.
+
+**Why.** Design.md §6 requires scoring that scales with the board (bug-lab row 19). As with the superko
+comparisons counter (§8.5), counting work catches a per-point search deterministically, in the fast suite
+and under mutation testing; a timing test would be noisy. The timing criterion t(19)/t(9) ≤ 6 stays with
+the performance tests.
+
+### 9.3 Dead stones count as stones
+
+**Decision.** Every stone on the board counts for its color as it stands; nothing is removed before
+scoring.
+
+**Why.** Tromp-Taylor rule 9 counts the stones on the board, and design.md §3 ("Dead stones") treats every
+stone as alive. Dead-stone marking is separate work (design.md §1, nice to have): it will remove the marked
+chains before scoring, so `AreaScorer` will not need to change.
+
+### 9.4 Score changes nothing
+
+**Decision.** `Score()` reads the board and writes only the scorer's own scratch arrays, which are not game
+state and are not journaled: snapshot, hash, superko history and journal length are the same before and
+after (an internal test checks all four). That `Score()` may be called before the game is over was decided
+with the contract: see `IGoEngine.Score` in [IGoEngine.cs](../src/GoEngine.Core/IGoEngine.cs) and the
+contract test `ScoreContractTests.Score_AnyTime_ChangesNothing`.
+
+**Why.** A journaled write during scoring would be undone by the next `Undo` together with the last move, and
+the next `Play` or `Undo` would then roll back a wrong amount.
+
+### 9.5 Engine public only now
+
+**Decision.** `GoGame` and `GoGameFactory` are public now that `Score()` works. Their members document
+nothing of their own (`inheritdoc`): the rules are stated once, on `IGoEngine` and `IGoEngineFactory`. The
+constructors (including the one taking a `ZobristTable` for tests) and the accessors of the hidden state
+stay internal.
+
+**Why.**
+- Until scoring, a public `GoGame` would have thrown `NotImplementedException` from a contract member, which
+  breaks the single contract of design.md §4 (§3, §7).
+- Constructors: the factory is the one public way in, so callers depend on `IGoEngineFactory` only.
+- Accessors: journal, tracker, state and history are mutable; a public caller could change the game behind
+  its rules.
+
+### 9.6 Metamorphic tests
+
+**Decision.** Board symmetries and the color swap (design.md §5) are engine-agnostic properties, run for
+Core and for the Reference. The Reference's run under the 8 symmetries is tagged `Heavy`.
+
+**Why.** A metamorphic property needs no second engine, so it also catches a bug that both engines share,
+which a differential test cannot. The Reference run scores both games after every step with its per-point
+search (§9.1) under all 8 symmetries, about 40 s, so it stays out of the fast suite that runs under mutation
+testing; the Core run stays in it.
+
+## 10. SGF layer
+
+**Refines:** design.md §1 "Project scope" (MVP: SGF parser and serializer; Out of scope: rectangular boards),
+§2 "Domain", §3 "Rule decisions" (Game format: SGF `FF[4]`, square boards only), §4 "Architecture"
+(Solution structure: GoEngine.Sgf), §5 "Invariants and properties" and §6 "Testing strategy" (Bug-lab rows
+5 and 20; coverage target). SGF1–SGF4 below are the four SGF rows of the §5 table, in order: round-trip,
+only `SgfParseException` on any input, escaping and nesting, replay equals manual play.
+
+The lexer, parser, writer and game mapping were built in parallel with the move engine and merged without an
+entry here; this section records their decisions as the code implements them.
+
+### 10.1 Parse errors and positions
+
+**Decision.**
+- `SgfParseException` carries `Offset` (0-based, in UTF-16 code units, as `string` indexes), `Line` and
+  `Column` (1-based, as editors show them). [§4 GoEngine.Sgf; §5 SGF2]
+- Each error is reported where the user has to look [§4; §5 SGF2]:
+  - an unclosed value or game tree → the innermost opening `[` or `(`;
+  - an empty collection → the end of input;
+  - a property without a value → its identifier;
+  - a property twice in one node → its second occurrence;
+  - a token out of place → that token.
+- `\r\n`, `\n\r`, `\r` and `\n` each count as one line break, inside values and soft line breaks included.
+  [§4; §5 SGF3]
+
+**Why.**
+- An offset alone is useless to a person; a line and column alone are ambiguous in a file with mixed line
+  breaks. Both are cheap, since the cursor tracks them anyway.
+- The end of input is the wrong place for a missing `]` or `)`: the user must find the opening bracket, which
+  can be thousands of lines earlier.
+- `\r\n` and `\n\r` are the forms FF[4] lists for soft line breaks; counting them as one break keeps line
+  numbers in step with what the soft line break rule removes.
+
+### 10.2 Lexer
+
+**Decision.**
+- A lowercase letter outside a value is a parse error, so lowercase letters in identifiers (FF[3], e.g.
+  `White[...]`) are not supported. [§4] (The code rejects any lowercase letter between tokens, not only one
+  inside an identifier; in FF[4] there is no other place a lowercase letter could be.)
+- Whitespace between tokens is whatever `char.IsWhiteSpace` accepts. [§4]
+- Values are stored unescaped: `\` takes the next character literally, `\` before a line break removes both,
+  other line breaks are kept as-is. `\:` and a compose `:` therefore become the same character, and compose
+  values are not split in the tree layer. [§5 SGF3]
+
+**Why.**
+- FF[4] identifiers are uppercase only; accepting FF[3] lowercase would need a second identifier rule for
+  files the project does not use. Failing loudly is better than guessing.
+- FF[4] describes whitespace as "space, tab, carriage return, line feed, vertical tab and so on":
+  `char.IsWhiteSpace` covers that list without enumerating it.
+- Unescaped values are what every consumer wants (B/W points, SZ, KM). Splitting compose values needs the
+  property type; no supported property is a compose, so splitting is left to the code that will need it.
+
+### 10.3 No recursion on nesting depth
+
+**Decision.** The lexer, the parser, the writer, tree equality and hash code, and the main-line walk of the
+mapper use loops and explicit stacks, never recursion on nesting depth. Tests parse, compare and write
+100 000-deep nesting. [§5 SGF2]
+
+**Why.** A `StackOverflowException` cannot be caught: it kills the process. SGF2 requires that any input ends
+in a result or `SgfParseException`, and a file of nested `(` is the cheapest input that would break it.
+
+### 10.4 Tree types
+
+**Decision.** `SgfCollection`, `SgfGameTree`, `SgfNode` and `SgfProperty` are immutable (private copies behind
+read-only wrappers) and compared by value. Their constructors enforce the FF[4] grammar: at least one game
+tree, at least one node per tree, distinct identifiers per node, identifiers of letters `A`–`Z`, at least
+one value, no nulls. The tree hash mixes in the sequence and variation counts. [§5 SGF1]
+
+**Why.**
+- Validating in the constructors means any tree that can be built can be written and read back equal, so
+  the round-trip property (SGF1) holds for generated trees, not only for parsed ones.
+- Value equality is what the round-trip compares.
+- Without the counts, one node followed by a variation and the same two nodes in one sequence would hash
+  alike.
+
+### 10.5 Writer
+
+**Decision.** The writer escapes exactly `\` and `]`, adds no whitespace or line breaks, and builds the whole
+text in one `StringBuilder`. [§5 SGF1, SGF3; §6 Bug-lab rows 5 and 20]
+
+**Why.**
+- An unescaped `]` would end the value and an unescaped `\` would escape the next character; nothing else
+  needs escaping, because the parser keeps everything else as-is, line breaks included (bug-lab row 5).
+- No added whitespace: the output depends only on the tree.
+- One `StringBuilder`: writing stays linear in the output length; `string +=` is quadratic (bug-lab row 20).
+
+### 10.6 Game mapping
+
+**Decision.**
+- **Coordinates:** the first letter is the column (X), the second the row (Y), `a` = 0 at the top left, the
+  same as `Point` and `PositionSnapshot`, so nothing is flipped. [§2; §4; §5 SGF4]
+- **Passes:** `[tt]` is a pass on every accepted board (sizes up to 19); `[]` is the pass that gets written.
+  Uppercase coordinate letters, values not two letters long and off-board points are mapping errors. [§3; §1]
+- **Root properties:** `GM`, `SZ` and `KM` are read from the root node only; elsewhere on the main line they
+  are an error. `GM` must be `1`; without `SZ` the board is 19; without `KM` the komi is `RuleSet`'s default.
+  `GM`, `SZ`, `KM`, `B` and `W` take exactly one value; `B` and `W` in one node is an error. [§3]
+- **Size:** `SZ` is digits only, so `SZ[w:h]` and `SZ[n:n]` are errors. `RuleSet`'s
+  `ArgumentOutOfRangeException` (size or komi out of range) is wrapped in `SgfMappingException`. [§1; §3]
+- **Komi:** parsed with the invariant culture (leading sign, decimal point); written without trailing zeros,
+  and zero as `0`. [§3]
+- **Unsupported content:** `AB`, `AW`, `AE`, `HA` and `PL` on the main line are an error (setup and handicap
+  are not supported yet); other properties are ignored; only the first variation is read. [§1; §3]
+- **Suicide rule:** SGF has no property for `AllowSuicide`, so `ToRecord` takes it as an argument and
+  `ToTree` does not write it. [§3; §5 SGF1]
+- **GameRecord:** rejects undefined colors and off-board points. `Replay` checks only the board size, plays
+  every move with its own explicit color, and stops after the first rejected move. [§3; §5 SGF4]
+
+**Why.**
+- **Coordinates:** one orientation everywhere means no conversion that could be off by one.
+- **Passes:** `[tt]` means a pass only on boards up to 19×19, which is every board `RuleSet` allows; FF[4]
+  recommends `[]`. Uppercase letters are coordinates for boards larger than 26, which do not exist here.
+- **Root only:** a later `SZ` or `KM` would change the rules after moves were already mapped with the old
+  ones; an error is clearer than silently choosing one.
+- **Exactly one value, no `B` and `W` together:** FF[4] defines these properties as single values and
+  forbids mixing moves in a node; taking the first value of several would hide a broken file.
+- **Size:** design.md §1 excludes rectangular boards, and FF[4] forbids `SZ[n:n]` for square ones. Wrapping
+  the `RuleSet` exception keeps `SgfMappingException` the one exception for content that cannot be mapped.
+- **Komi:** a decimal-comma locale must not change the value; a `decimal` keeps its scale (`7.50`), so the
+  writer drops trailing zeros, and `0` avoids a negative zero printing as `-0`.
+- **Unsupported content:** setup and handicap change the position without moves, which `GameRecord` cannot
+  hold; ignoring them would replay a different game. Comments and other properties do not change the game.
+- **Suicide rule:** writing a made-up property would produce files other programs misread.
+- **GameRecord:** a record that cannot be written (undefined color, no coordinate) must not exist. The
+  engine judges the moves (occupied points, superko), so `Replay` leaves legality to it and reports where
+  the game stops being legal.
+
+### 10.7 The one uncovered branch
+
+**Decision.** GoEngine.Sgf has one uncovered branch: the compiler-generated null check in
+`SgfGameMapper.ReadPoint`'s `value is "" or "tt"`. The code is not rewritten to cover it. [§6 coverage
+target]
+
+**Why.** `SgfProperty` rejects null values, so the branch cannot be reached. Rewriting the pattern only to
+move the number would make the code less direct for no change in behaviour; coverage is 100% of lines and
+99.6% of branches without it.

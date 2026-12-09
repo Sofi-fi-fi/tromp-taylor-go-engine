@@ -1,8 +1,7 @@
 namespace GoEngine.Core;
 
-// The production IGoEngine, created through GoGameFactory. Internal until it implements the whole contract
-// (area scoring is still missing): a public engine must not break IGoEngine. Made public once area scoring is added.
-internal sealed class GoGame : IGoEngine
+/// <summary>The production <see cref="IGoEngine"/>, created through <see cref="GoGameFactory"/>.</summary>
+public sealed class GoGame : IGoEngine
 {
     private readonly RuleSet _rules;
     private readonly MoveJournal _journal = new();
@@ -11,11 +10,14 @@ internal sealed class GoGame : IGoEngine
     private readonly MoveResolver _resolver;
     private readonly ZobristTable _keys;
     private readonly SuperkoHistory _history;
+    private readonly AreaScorer _scorer;
 
     // Journal marks taken before each accepted Play or Pass; Undo rolls back to the latest. Empty after
     // loading, so Undo stops at the loaded position.
     private readonly Stack<int> _undoMarks = new();
 
+    // The constructors stay internal: GoGameFactory is the one public way in, so callers depend on the
+    // IGoEngineFactory contract only.
     internal GoGame(RuleSet rules, PositionSnapshot position)
         : this(rules, position, ZobristTable.Default)
     {
@@ -68,9 +70,11 @@ internal sealed class GoGame : IGoEngine
         _state = new GameState(
             _journal, position.ToMove, position.ConsecutivePasses, position.BlackStonesRemoved, position.WhiteStonesRemoved);
         _resolver = new MoveResolver(_tracker, _state, rules);
+        _scorer = new AreaScorer(board);
     }
 
-    // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
+    // For internal tests: the hidden state behind the contract, so a test can compare it exactly. Internal,
+    // because these objects are mutable and a public caller could change the game behind its rules.
     internal MoveJournal Journal => _journal;
 
     internal ChainTracker Tracker => _tracker;
@@ -81,11 +85,13 @@ internal sealed class GoGame : IGoEngine
 
     internal ZobristTable Keys => _keys;
 
+    /// <inheritdoc/>
     public MoveResult Play(Point point)
     {
         return Play(point, _state.ToMove);
     }
 
+    /// <inheritdoc/>
     public MoveResult Play(Point point, Color color)
     {
         ThrowIfUndefined(color);
@@ -123,11 +129,13 @@ internal sealed class GoGame : IGoEngine
         return result;
     }
 
+    /// <inheritdoc/>
     public MoveResult Pass()
     {
         return Pass(_state.ToMove);
     }
 
+    /// <inheritdoc/>
     public MoveResult Pass(Color color)
     {
         ThrowIfUndefined(color);
@@ -141,6 +149,7 @@ internal sealed class GoGame : IGoEngine
         return MoveResult.Success(0);
     }
 
+    /// <inheritdoc/>
     public bool Undo()
     {
         if (_undoMarks.Count == 0)
@@ -152,12 +161,13 @@ internal sealed class GoGame : IGoEngine
         return true;
     }
 
-    // Throws NotImplementedException until area scoring is added.
+    /// <inheritdoc/>
     public ScoreResult Score()
     {
-        throw new NotImplementedException("Core scoring is not implemented yet.");
+        return _scorer.Score(_rules.Komi);
     }
 
+    /// <inheritdoc/>
     public PositionSnapshot Snapshot()
     {
         // Board indices and snapshot coloring share the RowMajor layout.
@@ -172,12 +182,14 @@ internal sealed class GoGame : IGoEngine
             _rules.Size, coloring, _state.ToMove, _state.ConsecutivePasses, _state.BlackStonesRemoved, _state.WhiteStonesRemoved);
     }
 
+    /// <inheritdoc/>
     public IReadOnlySet<Point> GetChain(Point point)
     {
         BoardView board = _tracker.Board;
         return new HashSet<Point>(_tracker.Members(IndexOf(point)).Select(board.PointAt));
     }
 
+    /// <inheritdoc/>
     public IReadOnlySet<Point> GetLiberties(Point point)
     {
         BoardView board = _tracker.Board;
