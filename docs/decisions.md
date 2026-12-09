@@ -68,7 +68,10 @@ which chain before the merge, which is the kind of logic the journal exists to a
 
 **Decision.** `IGoEngineFactory` is public in GoEngine.Core, next to `IGoEngine`, with
 `NewGame(RuleSet rules)` and `Load(RuleSet rules, PositionSnapshot position)`.
-- **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference).
+- **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference). `GoGameFactory` and
+  `GoGame` stay internal while Core lacks superko and scoring, because a public factory must not hand out an
+  engine that breaks the `IGoEngine` contract; they are made public in stage 8 when the contract is fully
+  implemented.
 - **Load conditions:**
   - A null argument throws `ArgumentNullException`.
   - A position whose size differs from the rule set throws `ArgumentException`.

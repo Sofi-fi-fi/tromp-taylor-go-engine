@@ -1,7 +1,8 @@
 namespace GoEngine.Core;
 
-/// <summary>The production <see cref="IGoEngine"/>; created through <see cref="GoGameFactory"/>.</summary>
-public sealed class GoGame : IGoEngine
+// The production IGoEngine, created through GoGameFactory. Internal until it implements the whole contract
+// (superko in stage 6, scoring in stage 8): a public engine must not break IGoEngine. Made public in stage 8.
+internal sealed class GoGame : IGoEngine
 {
     private readonly RuleSet _rules;
     private readonly MoveJournal _journal = new();
@@ -62,13 +63,11 @@ public sealed class GoGame : IGoEngine
 
     internal GameState State => _state;
 
-    /// <inheritdoc/>
     public MoveResult Play(Point point)
     {
         return Play(point, _state.ToMove);
     }
 
-    /// <inheritdoc/>
     public MoveResult Play(Point point, Color color)
     {
         ThrowIfUndefined(color);
@@ -89,13 +88,11 @@ public sealed class GoGame : IGoEngine
         return result;
     }
 
-    /// <inheritdoc/>
     public MoveResult Pass()
     {
         return Pass(_state.ToMove);
     }
 
-    /// <inheritdoc/>
     public MoveResult Pass(Color color)
     {
         ThrowIfUndefined(color);
@@ -109,7 +106,6 @@ public sealed class GoGame : IGoEngine
         return MoveResult.Success(0);
     }
 
-    /// <inheritdoc/>
     public bool Undo()
     {
         if (_undoMarks.Count == 0)
@@ -121,14 +117,12 @@ public sealed class GoGame : IGoEngine
         return true;
     }
 
-    /// <inheritdoc/>
-    /// <exception cref="NotImplementedException">Always: Core scoring is not implemented yet.</exception>
+    // Throws NotImplementedException until stage 8.
     public ScoreResult Score()
     {
         throw new NotImplementedException("Core scoring is not implemented yet.");
     }
 
-    /// <inheritdoc/>
     public PositionSnapshot Snapshot()
     {
         // Board indices and snapshot coloring share the RowMajor layout.
@@ -143,14 +137,12 @@ public sealed class GoGame : IGoEngine
             _rules.Size, coloring, _state.ToMove, _state.ConsecutivePasses, _state.BlackStonesRemoved, _state.WhiteStonesRemoved);
     }
 
-    /// <inheritdoc/>
     public IReadOnlySet<Point> GetChain(Point point)
     {
         BoardView board = _tracker.Board;
         return new HashSet<Point>(_tracker.Members(IndexOf(point)).Select(board.PointAt));
     }
 
-    /// <inheritdoc/>
     public IReadOnlySet<Point> GetLiberties(Point point)
     {
         BoardView board = _tracker.Board;
