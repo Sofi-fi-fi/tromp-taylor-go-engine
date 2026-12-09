@@ -5,6 +5,7 @@ Go game engine in C# implementing Tromp-Taylor rules: positional superko, area s
 
 - [Design document (English)](docs/design.en.md)
 - [Design document (Ukrainian)](docs/design.md)
+- [Design decisions](docs/decisions.md): how the implementation refines the design document
 
 
 ## Build and test
