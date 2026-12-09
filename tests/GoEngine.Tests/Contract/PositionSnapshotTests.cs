@@ -208,7 +208,7 @@ public class PositionSnapshotTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
-    [InlineData(2, true)]
+    [InlineData(PositionSnapshot.PassesToEndGame, true)]
     public void IsOver_IsTrueOnlyAfterTwoPasses(int consecutivePasses, bool expected)
     {
         Assert.Equal(expected, Snapshot(consecutivePasses: consecutivePasses).IsOver);
@@ -282,7 +282,7 @@ public class PositionSnapshotTests
 
     [Theory]
     [InlineData(-1)]
-    [InlineData(3)]
+    [InlineData(PositionSnapshot.PassesToEndGame + 1)]
     public void Constructor_ConsecutivePassesOutsideRange_Throws(int consecutivePasses)
     {
         ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(

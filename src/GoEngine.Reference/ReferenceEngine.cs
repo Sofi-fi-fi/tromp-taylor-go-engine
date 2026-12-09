@@ -118,7 +118,7 @@ public sealed class ReferenceEngine : IGoEngine
         // Rule 6: the colouring is judged after both clearings of rule 7. Comment 6: positional, so
         // only colourings are compared, not the player to move or removed counters. Checked after
         // Suicide, as IGoEngine orders them.
-        if (_history.Any(afterOwn.SameColouring))
+        if (_history.Any(afterOwn.SameColoring))
         {
             return MoveResult.Rejected(MoveStatus.Superko);
         }
@@ -265,7 +265,7 @@ public sealed class ReferenceEngine : IGoEngine
     }
 
     // Rule 8: the game ends after two consecutive passes.
-    private bool IsOver => _consecutivePasses == 2;
+    private bool IsOver => _consecutivePasses == PositionSnapshot.PassesToEndGame;
 
     private State CurrentState()
     {

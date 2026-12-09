@@ -22,7 +22,7 @@
 # - Reference has its own config with the same thresholds: it is the expected value of every differential
 #   test, so a weak test suite for the oracle must fail the gate too. Its filter also excludes namespace
 #   GoEngine.Tests.Core (FullyQualifiedName!~GoEngine.Tests.Core.): those tests compare the Reference with
-#   GroupTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
+#   ChainTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
 #   independent oracle test. The trailing dot keeps a future GoEngine.Tests.CoreX namespace in the run.
 #   Rule: tests that compare Core with the Reference live in namespace GoEngine.Tests.Core.*; a test anywhere
 #   else counts towards the Reference score.

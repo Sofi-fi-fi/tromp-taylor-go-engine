@@ -81,25 +81,25 @@ internal sealed class Grid
     // Rule 6: a move may not repeat an earlier grid colouring, so whole colourings are compared.
     // Not Equals/GetHashCode: grids are never used as keys, and a named method keeps the comparison
     // visibly about colouring only.
-    public bool SameColouring(Grid other)
+    public bool SameColoring(Grid other)
     {
         return Size == other.Size && _points.AsSpan().SequenceEqual(other._points);
     }
 
     public Grid With(Point p, PointState state)
     {
-        PointState[] points = (PointState[])_points.Clone();
+        PointState[] points = [.. _points];
         points[Index(p)] = state;
         return new Grid(Size, points);
     }
 
-    // Rule 4: empties every point of colour that does not reach empty. All points are chosen first,
+    // Rule 4: empties every point of color that does not reach empty. All points are chosen first,
     // as rule 4 defines clearing on the grid as it is.
-    public (Grid Grid, int Removed) Clear(PointState colour)
+    public (Grid Grid, int Removed) Clear(PointState color)
     {
-        List<Point> cleared = [.. AllPoints().Where(p => this[p] == colour && !Reaches(p, PointState.Empty))];
+        List<Point> cleared = [.. AllPoints().Where(p => this[p] == color && !Reaches(p, PointState.Empty))];
 
-        PointState[] points = (PointState[])_points.Clone();
+        PointState[] points = [.. _points];
         foreach (Point p in cleared)
         {
             points[Index(p)] = PointState.Empty;
@@ -111,14 +111,14 @@ internal sealed class Grid
     // All points connected to p through points of p's colour, p included.
     private HashSet<Point> Region(Point p)
     {
-        PointState colour = this[p];
+        PointState color = this[p];
         HashSet<Point> visited = [p];
         Stack<Point> pending = new([p]);
         while (pending.Count > 0)
         {
             foreach (Point n in Neighbours(pending.Pop()))
             {
-                if (this[n] == colour && visited.Add(n))
+                if (this[n] == color && visited.Add(n))
                 {
                     pending.Push(n);
                 }

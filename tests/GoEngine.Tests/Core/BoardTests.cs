@@ -103,7 +103,7 @@ public class BoardTests
     }
 
     [Fact]
-    public void Colouring_NewBoardIsEmpty_AndSetChangesOnlyThatPoint()
+    public void Coloring_NewBoardIsEmpty_AndSetChangesOnlyThatPoint()
     {
         Board board = new(3);
         Assert.All(Enumerable.Range(0, board.PointCount), i => Assert.Equal(PointState.Empty, board[i]));
@@ -136,7 +136,7 @@ public class BoardTests
     }
 
     [Fact]
-    public void Equals_SameColouring_IsEqual()
+    public void Equals_SameColoring_IsEqual()
     {
         Board a = new(3);
         Board b = new(3);
@@ -167,7 +167,7 @@ public class BoardTests
     }
 
     [Fact]
-    public void Equals_DifferentSizeOrColour_IsNotEqual()
+    public void Equals_DifferentSizeOrColor_IsNotEqual()
     {
         Assert.False(new Board(2).Equals(new Board(3)));
 

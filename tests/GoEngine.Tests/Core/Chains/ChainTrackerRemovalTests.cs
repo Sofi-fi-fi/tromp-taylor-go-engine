@@ -1,11 +1,11 @@
 using GoEngine.Core;
 using Xunit;
-using static GoEngine.Tests.Core.Groups.TrackerHelpers;
+using static GoEngine.Tests.Core.Chains.TrackerHelpers;
 
-namespace GoEngine.Tests.Core.Groups;
+namespace GoEngine.Tests.Core.Chains;
 
 // Design §5: union-find chains and liberties equal a full flood fill (expected sets by hand).
-public class GroupTrackerRemovalTests
+public class ChainTrackerRemovalTests
 {
     // White chain W; A, B and C touch it, D does not.
     //   . . . . .
@@ -13,9 +13,9 @@ public class GroupTrackerRemovalTests
     //   C W W W .
     //   . . . B .
     //   D . . . .
-    private static GroupTracker Surrounded()
+    private static ChainTracker Surrounded()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.White, 1, 2);
         Place(tracker, Color.White, 2, 2);
         Place(tracker, Color.White, 3, 2);
@@ -30,7 +30,7 @@ public class GroupTrackerRemovalTests
     [Fact]
     public void RemovingChain_EmptiesAllItsPoints()
     {
-        GroupTracker tracker = Surrounded();
+        ChainTracker tracker = Surrounded();
 
         int removed = Remove(tracker, 2, 2);
 
@@ -48,7 +48,7 @@ public class GroupTrackerRemovalTests
     [Fact]
     public void RemovingChain_GivesEachAdjacentOpponentChainExactlyTheFreedPointsItTouches()
     {
-        GroupTracker tracker = Surrounded();
+        ChainTracker tracker = Surrounded();
 
         Remove(tracker, 1, 2);
 
@@ -62,7 +62,7 @@ public class GroupTrackerRemovalTests
     public void RemovingOneOfTwoChains_LeavesTheOtherIntact()
     {
         //   W W X W W
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.White, 0, 0);
         Place(tracker, Color.White, 1, 0);
         Place(tracker, Color.White, 3, 0);
@@ -84,7 +84,7 @@ public class GroupTrackerRemovalTests
     [Fact]
     public void AfterRemoval_PlacingOnFreedPointsWorksNormally()
     {
-        GroupTracker tracker = Surrounded();
+        ChainTracker tracker = Surrounded();
         Remove(tracker, 2, 2);
 
         Place(tracker, Color.White, 2, 2);
@@ -109,7 +109,7 @@ public class GroupTrackerRemovalTests
     [InlineData(true)]
     public void RemovingAtEmptyPoint_Throws_AndLeavesTrackerUnchanged(bool freed)
     {
-        GroupTracker tracker = Surrounded();
+        ChainTracker tracker = Surrounded();
         if (freed)
         {
             Remove(tracker, 2, 2);
@@ -119,7 +119,7 @@ public class GroupTrackerRemovalTests
         AssertThrowsAndChangesNothing<InvalidOperationException>(tracker, () => Remove(tracker, x, y));
     }
 
-    private static int Remove(GroupTracker tracker, int x, int y)
+    private static int Remove(ChainTracker tracker, int x, int y)
     {
         return tracker.RemoveChain(tracker.Board.IndexOf(new Point(x, y)));
     }

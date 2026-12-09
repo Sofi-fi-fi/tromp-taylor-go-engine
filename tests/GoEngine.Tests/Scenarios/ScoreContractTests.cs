@@ -32,7 +32,7 @@ public abstract class ScoreContractTests : EngineContractTests
     // Rule 9.
     // Black 5 stones; White 5 stones + 10 empty (columns 3-4); column 1 reaches both: 5 neutral.
     [Fact]
-    public void RegionReachingBothColours_IsNeutral()
+    public void RegionReachingBothColors_IsNeutral()
     {
         IGoEngine engine = LoadWithRemoved(
             [
@@ -50,7 +50,7 @@ public abstract class ScoreContractTests : EngineContractTests
     // Black 4 stones + 2 (eye at top left); White 3 stones + 1 (top right); rows 2-4: 15 neutral.
     // Catches: swapped eye owners (the eyes differ in size, so a swap changes both scores).
     [Fact]
-    public void RegionsReachingOneColour_CountForIt()
+    public void RegionsReachingOneColor_CountForIt()
     {
         IGoEngine engine = LoadWithRemoved(
             [
@@ -71,7 +71,7 @@ public abstract class ScoreContractTests : EngineContractTests
     // Rules 3 and 9.
     // Black 2 stones + 1 (corner (0, 0)); White 1 stone; the other 21 points reach both.
     [Fact]
-    public void RegionTouchingOpponentOnlyDiagonally_CountsForOrthogonalColour()
+    public void RegionTouchingOpponentOnlyDiagonally_CountsForOrthogonalColor()
     {
         IGoEngine engine = LoadWithRemoved(
             [

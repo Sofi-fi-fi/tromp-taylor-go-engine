@@ -1,8 +1,7 @@
 namespace GoEngine.Core;
 
-// Mutable colouring of a square board. Points are int indices y * size + x, the same row-major
-// layout as PositionSnapshot, so a snapshot converts without remapping. Ints rather than Point
-// keep GroupTracker's union-find arrays flat and indexable.
+// Mutable colouring of a square board. Points are int indices in RowMajor layout, the same as
+// PositionSnapshot. Ints rather than Point keep ChainTracker's union-find arrays flat and indexable.
 internal sealed class Board : IEquatable<Board>
 {
     // Neighbour lists depend only on the size, so they are built once per size and shared by all
@@ -26,7 +25,7 @@ internal sealed class Board : IEquatable<Board>
     private Board(Board source)
     {
         Size = source.Size;
-        _points = (PointState[])source._points.Clone();
+        _points = [.. source._points];
         _neighbours = source._neighbours;
     }
 
@@ -43,7 +42,7 @@ internal sealed class Board : IEquatable<Board>
     // Unchecked: an off-board point is a move error that MoveResolver reports, not a Board concern.
     public int IndexOf(Point point)
     {
-        return point.Y * Size + point.X;
+        return RowMajor.Index(Size, point.X, point.Y);
     }
 
     public Point PointAt(int index)
@@ -101,25 +100,25 @@ internal sealed class Board : IEquatable<Board>
                     List<int> neighbours = new(4);
                     if (y > 0)
                     {
-                        neighbours.Add((y - 1) * size + x);
+                        neighbours.Add(RowMajor.Index(size, x, y - 1));
                     }
 
                     if (x > 0)
                     {
-                        neighbours.Add(y * size + x - 1);
+                        neighbours.Add(RowMajor.Index(size, x - 1, y));
                     }
 
                     if (x < size - 1)
                     {
-                        neighbours.Add(y * size + x + 1);
+                        neighbours.Add(RowMajor.Index(size, x + 1, y));
                     }
 
                     if (y < size - 1)
                     {
-                        neighbours.Add((y + 1) * size + x);
+                        neighbours.Add(RowMajor.Index(size, x, y + 1));
                     }
 
-                    table[size][y * size + x] = [.. neighbours];
+                    table[size][RowMajor.Index(size, x, y)] = [.. neighbours];
                 }
             }
         }

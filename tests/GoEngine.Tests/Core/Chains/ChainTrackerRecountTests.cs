@@ -4,10 +4,10 @@ using GoEngine.Core;
 using GoEngine.Tests.Support;
 using Xunit;
 
-namespace GoEngine.Tests.Core.Groups;
+namespace GoEngine.Tests.Core.Chains;
 
 // Design §5: incremental liberties equal a full recount.
-public class GroupTrackerRecountTests
+public class ChainTrackerRecountTests
 {
     // Pick selects among the currently empty (place) or occupied (remove) points, so every
     // operation is valid whatever the board looks like by then.
@@ -19,7 +19,7 @@ public class GroupTrackerRecountTests
         return Prop.ForAll(Scenarios(), scenario =>
         {
             (int size, Operation[] operations) = scenario;
-            GroupTracker tracker = new(size);
+            ChainTracker tracker = new(size);
             for (int step = 0; step < operations.Length; step++)
             {
                 Apply(tracker, operations[step]);
@@ -44,7 +44,7 @@ public class GroupTrackerRecountTests
         return Arb.From(gen);
     }
 
-    private static void Apply(GroupTracker tracker, Operation op)
+    private static void Apply(ChainTracker tracker, Operation op)
     {
         int[] candidates = [.. Enumerable.Range(0, tracker.Board.PointCount)
             .Where(i => (tracker.Board[i] == PointState.Empty) != op.Remove)];
@@ -53,19 +53,19 @@ public class GroupTrackerRecountTests
             return;
         }
 
-        int point = candidates[op.Pick % candidates.Length];
+        int index = candidates[op.Pick % candidates.Length];
         if (op.Remove)
         {
-            tracker.RemoveChain(point);
+            tracker.RemoveChain(index);
         }
         else
         {
-            tracker.Place(point, op.Color);
+            tracker.Place(index, op.Color);
         }
     }
 
     // The recount uses only the board colouring: a flood fill from each stone.
-    private static void AssertMatchesRecount(GroupTracker tracker, int step)
+    private static void AssertMatchesRecount(ChainTracker tracker, int step)
     {
         Board board = tracker.Board;
         for (int i = 0; i < board.PointCount; i++)

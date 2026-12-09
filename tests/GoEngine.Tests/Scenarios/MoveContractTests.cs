@@ -43,9 +43,9 @@ public abstract class MoveContractTests : EngineContractTests
             "Play occupied" => engine.Play(new Point(2, 1)),
             "Play outside" => engine.Play(new Point(-1, 0)),
             "Play suicide" => engine.Play(new Point(0, 0)),
-            "Play with colour" => engine.Play(new Point(3, 3), Color.White),
+            "Play with color" => engine.Play(new Point(3, 3), Color.White),
             "Pass" => engine.Pass(),
-            "Pass with colour" => engine.Pass(Color.White),
+            "Pass with color" => engine.Pass(Color.White),
             _ => throw new ArgumentOutOfRangeException(nameof(call), call, "Unknown call."),
         };
     }
@@ -74,7 +74,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rule 5.
     [Fact]
-    public void PlayWithoutColour_UsesPlayerToMove()
+    public void PlayWithoutColor_UsesPlayerToMove()
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
 
@@ -187,7 +187,7 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(Color.Black)]
     [InlineData(Color.White)]
-    public void PlayWithColour_OffBoardOrOccupied_IsRejected(Color colour)
+    public void PlayWithColor_OffBoardOrOccupied_IsRejected(Color color)
     {
         IGoEngine engine = LoadMidGame(
             ".....",
@@ -196,10 +196,10 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....");
 
-        AssertRejected(engine, new Point(5, 0), colour, MoveStatus.OutOfBounds);
-        AssertRejected(engine, new Point(0, -1), colour, MoveStatus.OutOfBounds);
-        AssertRejected(engine, new Point(1, 1), colour, MoveStatus.Occupied);
-        AssertRejected(engine, new Point(2, 1), colour, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(5, 0), color, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(0, -1), color, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(1, 1), color, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(2, 1), color, MoveStatus.Occupied);
     }
 
     // Rule 7.
@@ -536,7 +536,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rules 5 and 7.
     [Fact]
-    public void WhiteToMove_PlayWithoutColour_CapturesForWhite()
+    public void WhiteToMove_PlayWithoutColor_CapturesForWhite()
     {
         IGoEngine engine = Load(
             [
@@ -620,7 +620,7 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData(3, 0, 0)]
     [InlineData(0, -1, 0)]
     [InlineData(3, 5, 0)]
-    public void UndefinedColour_Throws(int color, int x, int y)
+    public void UndefinedColor_Throws(int color, int x, int y)
     {
         IGoEngine engine = Load(
             ".....",
@@ -682,7 +682,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rule 5 and IGoEngine.
     [Fact]
-    public void WhiteToMove_PassWithoutColour_PassesForWhite()
+    public void WhiteToMove_PassWithoutColor_PassesForWhite()
     {
         IGoEngine engine = Load(Endgame, Color.White, blackStonesRemoved: 4, whiteStonesRemoved: 6);
 
@@ -709,7 +709,7 @@ public abstract class MoveContractTests : EngineContractTests
         Assert.Equal(MoveResult.Success(0), engine.Pass(second));
         PositionSnapshot after = engine.Snapshot();
         Assert.True(after.IsOver);
-        Assert.Equal(2, after.ConsecutivePasses);
+        Assert.Equal(PositionSnapshot.PassesToEndGame, after.ConsecutivePasses);
     }
 
     // Rule 8.
@@ -734,9 +734,9 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData("Play occupied")]
     [InlineData("Play outside")]
     [InlineData("Play suicide")]
-    [InlineData("Play with colour")]
+    [InlineData("Play with color")]
     [InlineData("Pass")]
-    [InlineData("Pass with colour")]
+    [InlineData("Pass with color")]
     public void LoadedGameOver_EveryTurnIsRejected(string call)
     {
         IGoEngine engine = Load(Endgame, consecutivePasses: 2, blackStonesRemoved: 4, whiteStonesRemoved: 6);
@@ -750,9 +750,9 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData("Play occupied")]
     [InlineData("Play outside")]
     [InlineData("Play suicide")]
-    [InlineData("Play with colour")]
+    [InlineData("Play with color")]
     [InlineData("Pass")]
-    [InlineData("Pass with colour")]
+    [InlineData("Pass with color")]
     public void GameEndedByTwoPasses_EveryTurnIsRejected(string call)
     {
         IGoEngine engine = Load(Endgame, blackStonesRemoved: 4, whiteStonesRemoved: 6);
@@ -768,7 +768,7 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData(3, 0)]
     [InlineData(0, 2)]
     [InlineData(3, 2)]
-    public void PassUndefinedColour_Throws(int color, int consecutivePasses)
+    public void PassUndefinedColor_Throws(int color, int consecutivePasses)
     {
         IGoEngine engine = Load(
             Endgame, consecutivePasses: consecutivePasses, blackStonesRemoved: 4, whiteStonesRemoved: 6);
@@ -782,7 +782,7 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PlayUndefinedColour_AfterGameOver_Throws(int color)
+    public void PlayUndefinedColor_AfterGameOver_Throws(int color)
     {
         IGoEngine engine = Load(Endgame, consecutivePasses: 2, blackStonesRemoved: 4, whiteStonesRemoved: 6);
         PositionSnapshot before = engine.Snapshot();
@@ -796,14 +796,14 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PlayUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    public void PlayUndefinedColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int color)
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
         EngineState start = CaptureState(engine);
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
 
         AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
-            engine, () => engine.Play(new Point(3, 3), (Color)colour), undoTo: start);
+            engine, () => engine.Play(new Point(3, 3), (Color)color), undoTo: start);
     }
 
     // IGoEngine.
@@ -811,13 +811,13 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PassUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    public void PassUndefinedColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int color)
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
         EngineState start = CaptureState(engine);
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
 
         AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
-            engine, () => engine.Pass((Color)colour), undoTo: start);
+            engine, () => engine.Pass((Color)color), undoTo: start);
     }
 }

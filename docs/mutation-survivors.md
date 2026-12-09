@@ -3,7 +3,7 @@
 Why each mutant that Stryker.NET leaves Survived or NoCoverage is accepted, and how the gate enforces it.
 
 - Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), default mutation level (Standard).
-- Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with GroupTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
+- Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with ChainTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
 - Counts below: `bash scripts/mutation.sh` at commit `0211381` (`src/` unchanged since `b1454e4`), from `artifacts/mutation/<core|reference>/reports/mutation-report.json`.
 
 | Project | Score | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored |
@@ -25,7 +25,7 @@ Effect of the Reference filter, measured on the unfiltered report: none of the 1
 
 - **Equivalent (hash)**: a deleted `hash.Add(...)` in `GetHashCode`. A hash that leaves out a field is still correct, because equal objects still get equal hashes. Distribution quality is not part of the contract.
 - **Defensible (message)**: an exception message replaced by `""`. Tests check the exception type and, where the exception has one, `ParamName`. Messages are for people, and no Core or Reference test reads `Message`.
-- **Defensible (tie-break)**: `>=` → `>` in `GroupTracker.Union`. This only changes which root wins when both chains have the same stone count. Union by size is correct with either tie-break: the swap of `_next` and the merge of liberties are symmetric.
+- **Defensible (tie-break)**: `>=` → `>` in `ChainTracker.Union`. This only changes which root wins when both chains have the same stone count. Union by stone count is correct with either tie-break: the swap of `_next` and the merge of liberties are symmetric.
 - **Defensible (NoCoverage guard)**: the guard in `Grid.Reaches`. It is unreachable for correct callers: `ReferenceEngine` (position check) and `Grid` (stone removal) ask whether a stone reaches Empty, and scoring asks whether an empty point reaches Black or White, so no caller passes a point of the target colour. It is a guard in the oracle, not behaviour that differential tests compare.
 
 ## The list
@@ -41,4 +41,4 @@ The accepted survivors are listed in [tests/GoEngine.Tests/mutation-survivors.js
 - `class` must be one of the class names above, exactly as written in bold; the checker reads them from this file.
 - `bash scripts/mutation.sh` runs `scripts/check-mutation-report.cs` after each project's run. It prints every mismatch with its current `file:line`: a survivor that is not in the list, or an entry the report no longer has. For a new survivor it also prints a ready entry with `"class": "?"`.
 
-Today: Core 18 entries (8 Equivalent (hash), 9 Defensible (message), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).
+Today: Core 19 entries (8 Equivalent (hash), 10 Defensible (message), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).

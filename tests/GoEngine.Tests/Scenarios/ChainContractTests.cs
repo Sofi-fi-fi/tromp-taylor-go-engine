@@ -115,7 +115,7 @@ public abstract class ChainContractTests : EngineContractTests
 
     // Rule 3.
     [Fact]
-    public void SameColourChainsSeparatedByEmptyPoint_StaySeparate()
+    public void SameColorChainsSeparatedByEmptyPoint_StaySeparate()
     {
         IGoEngine engine = Load(
             "X.X",
