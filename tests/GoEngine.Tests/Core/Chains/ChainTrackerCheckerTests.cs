@@ -62,6 +62,19 @@ public class ChainTrackerCheckerTests
             $"Stone {black.Second} is connected to root {black.Root} but its parent links lead to -1.");
     }
 
+    // Second hangs under First instead of the root: 3 stones deep, the limit for 3 stones is 2.
+    [Fact]
+    public void TreeDeeperThanUnionBySizeAllows_IsReported()
+    {
+        (ChainTrackerState state, Chain black, _) = Sample();
+        int[] parent = [.. state.Parent];
+        parent[black.Second] = black.First;
+
+        AssertReported(
+            state with { Parent = parent },
+            $"Tree of root {black.Root} is 3 stones deep, limit for 3 stones is 2.");
+    }
+
     // Catches: an unchecked parent index, which would throw instead of being reported.
     [Theory]
     [InlineData(-1)]

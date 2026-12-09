@@ -26,15 +26,28 @@ public class ChainTrackerRollbackTests
     }
 
     // Catches: a merge whose union, stone count, ring swap or liberty union is not recorded.
-    [Fact]
-    public void RollbackOfMerge_RestoresState()
+    // "existing chain": the root that grows already held a stone count before the move, so an unrecorded
+    // count write survives rollback; with "new stone" the count was recorded when the stone was placed.
+    [Theory]
+    [InlineData("new stone")]
+    [InlineData("existing chain")]
+    public void RollbackOfMerge_RestoresState(string largerRoot)
     {
         (ChainTracker tracker, MoveJournal journal) = Create(5);
         Place(tracker, Color.Black, 0, 2);
         Place(tracker, Color.Black, 1, 2);
-        Place(tracker, Color.Black, 3, 2);
-        Place(tracker, Color.Black, 2, 1);
         Place(tracker, Color.White, 2, 3);
+        if (largerRoot == "new stone")
+        {
+            Place(tracker, Color.Black, 3, 2);
+            Place(tracker, Color.Black, 2, 1);
+        }
+        else
+        {
+            Place(tracker, Color.White, 2, 1);
+            Place(tracker, Color.White, 3, 2);
+        }
+
         ChainTrackerState before = tracker.CaptureState();
         int mark = journal.Mark();
 

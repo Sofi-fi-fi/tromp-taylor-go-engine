@@ -1,3 +1,4 @@
+using System.Numerics;
 using GoEngine.Core;
 
 namespace GoEngine.Tests.Core.Chains;
@@ -14,8 +15,9 @@ internal static class ChainTrackerChecker
         int size = state.Size;
         int count = size * size;
 
-        // Root of every stone by parent links, or -1 where the walk fails.
+        // Root of every stone by parent links, or -1 where the walk fails, and the stones on that path.
         int[] roots = new int[count];
+        int[] depths = new int[count];
         for (int i = 0; i < count; i++)
         {
             roots[i] = -1;
@@ -30,7 +32,7 @@ internal static class ChainTrackerChecker
                 continue;
             }
 
-            roots[i] = FindRoot(state, i, count, violations);
+            roots[i] = FindRoot(state, i, count, violations, out depths[i]);
             bool isRoot = state.Parent[i] == i;
             if (isRoot && state.Liberties[i] is null)
             {
@@ -46,7 +48,7 @@ internal static class ChainTrackerChecker
         {
             if (state.Points[root] != PointState.Empty && state.Parent[root] == root)
             {
-                CheckChain(state, root, roots, violations);
+                CheckChain(state, root, roots, depths, violations);
             }
         }
 
@@ -54,7 +56,7 @@ internal static class ChainTrackerChecker
     }
 
     // Each step must stay on a stone of the start's color; more than count steps means a cycle.
-    private static int FindRoot(ChainTrackerState state, int start, int count, List<string> violations)
+    private static int FindRoot(ChainTrackerState state, int start, int count, List<string> violations, out int depth)
     {
         int current = start;
         for (int steps = 0; steps <= count; steps++)
@@ -62,12 +64,14 @@ internal static class ChainTrackerChecker
             int parent = state.Parent[current];
             if (parent == current)
             {
+                depth = steps + 1;
                 return current;
             }
 
             if (parent < 0 || parent >= count || state.Points[parent] != state.Points[start])
             {
                 violations.Add($"Parent link from {current} (chain of {start}) leaves its color.");
+                depth = 0;
                 return -1;
             }
 
@@ -75,10 +79,11 @@ internal static class ChainTrackerChecker
         }
 
         violations.Add($"Parent links from {start} reach no root.");
+        depth = 0;
         return -1;
     }
 
-    private static void CheckChain(ChainTrackerState state, int root, int[] roots, List<string> violations)
+    private static void CheckChain(ChainTrackerState state, int root, int[] roots, int[] depths, List<string> violations)
     {
         int size = state.Size;
         int count = size * size;
@@ -90,6 +95,15 @@ internal static class ChainTrackerChecker
             {
                 violations.Add($"Stone {member} is connected to root {root} but its parent links lead to {roots[member]}.");
             }
+        }
+
+        // Union by size keeps a tree of n stones at most floor(log2 n) + 1 stones deep. Checked here because a
+        // union that hangs the larger chain under the smaller stays correct and only shows as slow play.
+        int depth = chain.Where(m => roots[m] == root).Max(m => depths[m]);
+        int limit = BitOperations.Log2((uint)chain.Count) + 1;
+        if (depth > limit)
+        {
+            violations.Add($"Tree of root {root} is {depth} stones deep, limit for {chain.Count} stones is {limit}.");
         }
 
         // The ring may be broken; stop after count steps or at an out-of-range or empty point.
