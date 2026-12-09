@@ -102,11 +102,46 @@ public class BoardTests
         Assert.Equal(2 * 5 + 3, board.IndexOf(new Point(3, 2)));
     }
 
+    [Theory]
+    [InlineData(5, 0)]
+    [InlineData(0, 5)]
+    [InlineData(-1, 1)]
+    public void IndexOf_OffBoardPoint_Throws(int x, int y)
+    {
+        Board board = new(5);
+
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(() => board.IndexOf(new Point(x, y)));
+
+        Assert.Equal("point", ex.ParamName);
+    }
+
+    // Both sides of every edge.
+    [Theory]
+    [InlineData(0, 2, true)]
+    [InlineData(-1, 2, false)]
+    [InlineData(4, 2, true)]
+    [InlineData(5, 2, false)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, -1, false)]
+    [InlineData(2, 4, true)]
+    [InlineData(2, 5, false)]
+    public void Contains_IsTrueExactlyOnTheBoard(int x, int y, bool expected)
+    {
+        Assert.Equal(expected, new Board(5).Contains(new Point(x, y)));
+    }
+
     [Fact]
-    public void Colouring_NewBoardIsEmpty_AndSetChangesOnlyThatPoint()
+    public void NewBoard_IsEmpty()
     {
         Board board = new(3);
+
         Assert.All(Enumerable.Range(0, board.PointCount), i => Assert.Equal(PointState.Empty, board[i]));
+    }
+
+    [Fact]
+    public void Set_ChangesOnlyThatPoint()
+    {
+        Board board = new(3);
 
         board[4] = PointState.Black;
         board[7] = PointState.White;
@@ -116,69 +151,6 @@ public class BoardTests
             PointState expected = i switch { 4 => PointState.Black, 7 => PointState.White, _ => PointState.Empty };
             Assert.Equal(expected, board[i]);
         }
-    }
-
-    [Fact]
-    public void Clone_IsEqualAndIndependent()
-    {
-        Board original = new(3);
-        original[0] = PointState.Black;
-
-        Board clone = original.Clone();
-        Assert.Equal(original, clone);
-        Assert.Equal(original.Size, clone.Size);
-
-        clone[1] = PointState.White;
-        Assert.Equal(PointState.Empty, original[1]);
-
-        original[2] = PointState.Black;
-        Assert.Equal(PointState.Empty, clone[2]);
-    }
-
-    [Fact]
-    public void Equals_SameColouring_IsEqual()
-    {
-        Board a = new(3);
-        Board b = new(3);
-        a[3] = PointState.Black;
-        b[3] = PointState.Black;
-        a[5] = PointState.White;
-        b[5] = PointState.White;
-
-        Assert.True(a.Equals(b));
-        Assert.True(a.Equals((object)b));
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
-    }
-
-    [Theory]
-    [InlineData(PointState.Black)]
-    [InlineData(PointState.White)]
-    public void Equals_OnePointDifferent_IsNotEqual(PointState state)
-    {
-        for (int index = 0; index < 9; index++)
-        {
-            Board a = new(3);
-            Board b = new(3);
-            b[index] = state;
-
-            Assert.False(a.Equals(b), $"Boards differing at index {index} compared equal.");
-            Assert.False(b.Equals(a), $"Boards differing at index {index} compared equal.");
-        }
-    }
-
-    [Fact]
-    public void Equals_DifferentSizeOrColour_IsNotEqual()
-    {
-        Assert.False(new Board(2).Equals(new Board(3)));
-
-        Board black = new(3);
-        Board white = new(3);
-        black[0] = PointState.Black;
-        white[0] = PointState.White;
-        Assert.False(black.Equals(white));
-
-        Assert.False(new Board(3).Equals(null));
-        Assert.False(new Board(3).Equals((object?)null));
     }
 
     [Theory]

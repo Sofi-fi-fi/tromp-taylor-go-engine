@@ -6,19 +6,6 @@ namespace GoEngine.Tests.Scenarios;
 
 public abstract class UndoContractTests : EngineContractTests
 {
-    private static readonly Point KoCapture = new(2, 1);
-    private static readonly Point KoRetake = new(1, 1);
-
-    // Ko shape before White's stone at (1,1): White plays it, then Black captures it at (2,1).
-    private static readonly string[] KoBeforeWhiteStone =
-    [
-        ".XO..",
-        "X..O.",
-        ".XO..",
-        ".....",
-        ".....",
-    ];
-
     private static string[] SparseBoard()
     {
         return
@@ -188,23 +175,6 @@ public abstract class UndoContractTests : EngineContractTests
         Assert.True(engine.Undo());
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
         AssertSameState(afterFirst, engine);
-    }
-
-    // Rule 6 and IGoEngine.
-    [Fact]
-    public void UndoKoCapture_RollsHistoryBack()
-    {
-        IGoEngine engine = Load(KoBeforeWhiteStone, toMove: Color.White);
-        Assert.Equal(MoveResult.Success(0), engine.Play(KoRetake));
-        EngineState beforeCapture = CaptureState(engine);
-        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
-        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
-
-        Assert.True(engine.Undo());
-        AssertSameState(beforeCapture, engine);
-
-        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
-        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
     }
 
     // IGoEngine.

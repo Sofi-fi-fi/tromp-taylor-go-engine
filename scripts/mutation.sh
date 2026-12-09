@@ -5,7 +5,7 @@
 #
 # Usage: bash scripts/mutation.sh [core|reference|sgf]   (no argument = core, reference, and sgf if it has code)
 # Inputs: tests/GoEngine.Tests/stryker-config.json (Core), stryker-config.reference.json (Reference),
-#         tests/GoEngine.Tests.Sgf/stryker-config.json (Sgf; created in stage 10), and
+#         tests/GoEngine.Tests.Sgf/stryker-config.json (Sgf; created with the SGF module), and
 #         tests/GoEngine.Tests/mutation-survivors.json (the one allowlist of accepted Survived/NoCoverage mutants
 #         for all projects, classes in docs/mutation-survivors.md).
 # Output: artifacts/mutation/<core|reference|sgf>/reports/mutation-report.{html,json}; per project the Timeout
@@ -22,7 +22,7 @@
 # - Reference has its own config with the same thresholds: it is the expected value of every differential
 #   test, so a weak test suite for the oracle must fail the gate too. Its filter also excludes namespace
 #   GoEngine.Tests.Core (FullyQualifiedName!~GoEngine.Tests.Core.): those tests compare the Reference with
-#   GroupTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
+#   ChainTracker, so a Reference mutant killed only there is caught by the second implementation, not by an
 #   independent oracle test. The trailing dot keeps a future GoEngine.Tests.CoreX namespace in the run.
 #   Rule: tests that compare Core with the Reference live in namespace GoEngine.Tests.Core.*; a test anywhere
 #   else counts towards the Reference score.
@@ -36,6 +36,12 @@
 #   counts Ignored and CompileError mutants; the checker's summary line, computed from the JSON report, is exact.
 # - The report path is set with Stryker's --output (CLI only, not a config key), so no StrykerOutput/<timestamp>
 #   directory has to be searched for the newest run.
+# - Property cases: FSCHECK_MAX_TEST is MUTATION_FSCHECK_MAX_TEST, default 20, for the Stryker runs only. Design doc
+#   §6 makes the number of property runs a parameter for balancing speed and depth: every mutant reruns the suite,
+#   so cases are the main cost here, while ordinary test runs keep the default 100. The seed stays fixed, so every
+#   mutant sees the same inputs and a run is reproducible. Thresholds, allowlist and filter do not change.
+# - MUTATION_CONCURRENCY, if set, goes to Stryker's --concurrency (parallel test runners). Unset leaves Stryker's
+#   default, the core count; CI sets it to nproc so the value is visible in the log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -78,7 +84,7 @@ if [ "${#configs[@]}" -gt 0 ] &&
 fi
 
 # Design: core = GoEngine.Core + GoEngine.Sgf, so Sgf gets the 85% gate from its first line of code. Its config
-# is created in stage 10 (SGF); until then code without a config fails here. Code lines as scripts/loc.sh counts
+# is created when the SGF module is implemented; until then code without a config fails here. Code lines as scripts/loc.sh counts
 # them; no row (e.g. a renamed project) counts as code, the same rule as scripts/coverage.sh.
 # With 0 code lines the sgf target is skipped, even when asked for: Stryker would find nothing to mutate, and an
 # empty project is not a failure.
@@ -108,6 +114,14 @@ fi
 dotnet tool restore
 
 OUT=artifacts/mutation
+
+# Exported, so the test hosts Stryker starts inherit it; SeededPropertyAttribute rejects a non-positive value.
+export FSCHECK_MAX_TEST="${MUTATION_FSCHECK_MAX_TEST:-20}"
+stryker_args=()
+if [ -n "${MUTATION_CONCURRENCY:-}" ]; then
+  stryker_args+=(--concurrency "$MUTATION_CONCURRENCY")
+fi
+echo "Property cases per test: $FSCHECK_MAX_TEST; concurrency: ${MUTATION_CONCURRENCY:-Stryker default}"
 status=0
 summaries=()
 
@@ -124,7 +138,7 @@ for target in "${targets[@]}"; do
   # Every target runs: a failing Core run must not hide the Reference or Sgf result. Both test projects sit at
   # tests/<name>, so "../../" leads back to the repo root.
   run=0
-  (cd "$tests" && dotnet stryker --config-file "$config" --output "../../$dir") || run=$?
+  (cd "$tests" && dotnet stryker --config-file "$config" --output "../../$dir" "${stryker_args[@]}") || run=$?
   [ "$run" -eq 0 ] || status=1
 
   report="$dir/reports/mutation-report.json"

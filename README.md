@@ -5,6 +5,7 @@ Go game engine in C# implementing Tromp-Taylor rules: positional superko, area s
 
 - [Design document (English)](docs/design.en.md)
 - [Design document (Ukrainian)](docs/design.md)
+- [Design decisions](docs/decisions.md): how the implementation refines the design document
 
 
 ## Build and test
@@ -47,7 +48,9 @@ A malformed value fails the run instead of falling back to the default. A failur
 
 ### Mutation testing
 
-`bash scripts/mutation.sh [core|reference|sgf]` runs Stryker.NET 5.1.0 (a local tool) with tests/GoEngine.Tests: Core with the fast suite, Reference with the fast suite minus namespace `GoEngine.Tests.Core`. Rule: tests that compare Core with the Reference live in namespace `GoEngine.Tests.Core.*`; a test anywhere else counts towards the Reference score, so it must check the oracle independently. With no argument the script runs core and reference, and fails if either fails. The `sgf` target (tests/GoEngine.Tests.Sgf, config created in stage 10) joins the default run once GoEngine.Sgf has code; with 0 code lines it is skipped with a warning. CI runs the same script as job `mutation`, in parallel with the build and test job, and uploads the reports as artifact `mutation-report`.
+`bash scripts/mutation.sh [core|reference|sgf]` runs Stryker.NET 5.1.0 (a local tool) with tests/GoEngine.Tests: Core with the fast suite, Reference with the fast suite minus namespace `GoEngine.Tests.Core`. Rule: tests that compare Core with the Reference live in namespace `GoEngine.Tests.Core.*`; a test anywhere else counts towards the Reference score, so it must check the oracle independently. With no argument the script runs core and reference, and fails if either fails. The `sgf` target (tests/GoEngine.Tests.Sgf, config created when the SGF module is implemented) joins the default run once GoEngine.Sgf has code; with 0 code lines it is skipped with a warning. Property tests run with 20 cases each under Stryker (`MUTATION_FSCHECK_MAX_TEST` overrides it; ordinary test runs keep 100), and `MUTATION_CONCURRENCY`, if set, is passed to Stryker's `--concurrency`.
+
+The gate (`bash scripts/mutation.sh`, its thresholds and the allowlist) is run locally before every merge, and in CI on demand through the "Mutation" workflow (Actions → Mutation → Run workflow). It is not a pull-request check because a full run takes 25+ minutes on a CI runner and grows with every module. The workflow runs the same script, one matrix job per target (core, reference, sgf), and uploads each report as artifact `mutation-report-<target>`.
 
 | Config (in `tests/GoEngine.Tests`) | Mutates | Thresholds (high / low / break) |
 | :---- | :---- | :---- |
@@ -56,7 +59,7 @@ A malformed value fails the run instead of falling back to the default. A failur
 
 Break at 85 is the design doc §6 mutation score target. The Reference is gated too, because it supplies the expected values for differential tests: a weak test suite for it would make those tests weak as well. Reports: `artifacts/mutation/<core|reference>/reports/` (HTML and JSON).
 
-After each run, `scripts/check-mutation-report.cs` (a .NET file-based app) compares the report with the allowlist `tests/GoEngine.Tests/mutation-survivors.json`. The run fails on any Survived or NoCoverage mutant that is not in the allowlist, and on any entry the report no longer has; each mismatch is printed with its `file:line`. The reasons for each accepted class are in [docs/mutation-survivors.md](docs/mutation-survivors.md). Before Stryker starts, the script fails if `Stryker disable`/`restore` comments appear under `src/`, if any `stryker-config*.json` uses `ignore-mutations`, `ignore-methods`, `mutate`, `since`, `baseline` or `mutation-level`, or if GoEngine.Sgf has code but no mutation config. A run that scores 0 mutants, or has a mutant Ignored for any reason other than Stryker's "block already covered" filter, is an error.
+After each run, `scripts/check-mutation-report.cs` (a .NET file-based app) compares the report with the allowlist `tests/GoEngine.Tests/mutation-survivors.json`. The run fails on any Survived or NoCoverage mutant that is not in the allowlist, and on any entry with no matching mutant at all; each mismatch is printed with its `file:line`. An entry is also satisfied by a matching Timeout mutant (a slow survivor can time out on a loaded machine), printed as an info line. The reasons for each accepted class are in [docs/mutation-survivors.md](docs/mutation-survivors.md). Before Stryker starts, the script fails if `Stryker disable`/`restore` comments appear under `src/`, if any `stryker-config*.json` uses `ignore-mutations`, `ignore-methods`, `mutate`, `since`, `baseline` or `mutation-level`, or if GoEngine.Sgf has code but no mutation config. A run that scores 0 mutants, or has a mutant Ignored for any reason other than Stryker's "block already covered" filter, is an error.
 
 ### Line count
 

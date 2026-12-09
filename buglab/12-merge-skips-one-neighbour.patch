@@ -1,0 +1,14 @@
+# Defect 12: an own chain at the last neighbour is not joined; it falls to the opponent branch instead.
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 2244c0b..aec10ab 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -71,7 +71,7 @@ internal sealed class ChainTracker
+                 // Into the current root's set: after a union the new stone's own set is dropped.
+                 _journal.Add(LibertySet(root), n);
+             }
+-            else if (state == own)
++            else if (state == own && n != _board.Neighbours(index)[^1])
+             {
+                 // Several neighbours may belong to one chain; joining it again would corrupt
+                 // its stone count and split its member ring.

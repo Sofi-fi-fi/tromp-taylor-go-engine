@@ -5,61 +5,61 @@ using GoEngine.Reference;
 using GoEngine.Tests.Support;
 using Xunit;
 
-namespace GoEngine.Tests.Core.Groups;
+namespace GoEngine.Tests.Core.Chains;
 
 // Design §5: union-find chains and liberties equal a full flood fill (Reference).
 public class ChainDifferentialTests
 {
     // 3x3 colourings without a liberty-less chain, counted by an independent brute-force script.
-    private const int ValidThreeByThreeColourings = 12675;
+    private const int ValidThreeByThreeColorings = 12675;
 
     private static readonly PointState[] States = [PointState.Empty, PointState.Black, PointState.White];
 
     [SeededProperty]
-    public Property RandomColouring_ChainsAndLibertiesMatchReference()
+    public Property RandomColoring_ChainsAndLibertiesMatchReference()
     {
-        return Prop.ForAll(Colourings(), colouring =>
+        return Prop.ForAll(Colorings(), generated =>
         {
-            int size = (int)Math.Sqrt(colouring.Length);
-            if (!TryLoadReference(size, colouring, out IGoEngine? reference))
+            (int size, PointState[] coloring) = generated;
+            if (!TryLoadReference(size, coloring, out IGoEngine? reference))
             {
                 return Prop.Discard<bool>().ToProperty();
             }
 
-            AssertSameChains(size, colouring, reference);
+            AssertSameChains(size, coloring, reference);
             return true.ToProperty();
         });
     }
 
     [Fact]
-    public void Every3x3Colouring_ChainsAndLibertiesMatchReference()
+    public void Every3x3Coloring_ChainsAndLibertiesMatchReference()
     {
         const int size = 3;
-        PointState[] colouring = new PointState[size * size];
+        PointState[] coloring = new PointState[size * size];
         int compared = 0;
 
         for (int code = 0; code < 19683; code++)
         {
-            for (int i = 0, rest = code; i < colouring.Length; i++, rest /= 3)
+            for (int i = 0, rest = code; i < coloring.Length; i++, rest /= 3)
             {
-                colouring[i] = States[rest % 3];
+                coloring[i] = States[rest % 3];
             }
 
-            if (TryLoadReference(size, colouring, out IGoEngine? reference))
+            if (TryLoadReference(size, coloring, out IGoEngine? reference))
             {
-                AssertSameChains(size, colouring, reference);
+                AssertSameChains(size, coloring, reference);
                 compared++;
             }
         }
 
         // Catches: a Reference that rejects valid colourings, which would silently shrink this test.
-        Assert.Equal(ValidThreeByThreeColourings, compared);
+        Assert.Equal(ValidThreeByThreeColorings, compared);
     }
 
     // Empty points are weighted up on some boards so that fewer colourings are discarded.
-    private static Arbitrary<PointState[]> Colourings()
+    private static Arbitrary<(int Size, PointState[] Coloring)> Colorings()
     {
-        Gen<PointState[]> gen =
+        Gen<(int, PointState[])> gen =
             from size in Gen.Choose(RuleSet.MinTestSize, 9)
             from emptyWeight in Gen.Choose(1, 4)
             from points in Gen.Frequency(
@@ -67,13 +67,13 @@ public class ChainDifferentialTests
                     (1, Gen.Constant(PointState.Black)),
                     (1, Gen.Constant(PointState.White)))
                 .ArrayOf(size * size)
-            select points;
+            select (size, points);
         return Arb.From(gen);
     }
 
-    private static bool TryLoadReference(int size, PointState[] colouring, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IGoEngine? reference)
+    private static bool TryLoadReference(int size, PointState[] coloring, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IGoEngine? reference)
     {
-        PositionSnapshot position = new(size, colouring, Color.Black, 0, 0, 0);
+        PositionSnapshot position = new(size, coloring, Color.Black, 0, 0, 0);
         try
         {
             reference = new ReferenceEngine(RuleSet.CreateForTests(size), position);
@@ -87,37 +87,32 @@ public class ChainDifferentialTests
         }
     }
 
-    private static void AssertSameChains(int size, PointState[] colouring, IGoEngine reference)
+    private static void AssertSameChains(int size, PointState[] coloring, IGoEngine reference)
     {
         // Shuffled, not row order, so merges happen in many orders. The seed comes from the
         // colouring itself, so the order is fixed per colouring and needs no shared state.
-        int seed = colouring.Aggregate(17, (hash, state) => unchecked((hash * 31) + (int)state));
-        int[] order = [.. Enumerable.Range(0, colouring.Length)];
+        int seed = coloring.Aggregate(17, (hash, state) => unchecked((hash * 31) + (int)state));
+        int[] order = [.. Enumerable.Range(0, coloring.Length)];
         new Random(seed).Shuffle(order);
 
-        GroupTracker tracker = new(size);
+        ChainTracker tracker = new(size);
         foreach (int i in order)
         {
-            if (colouring[i] != PointState.Empty)
+            if (coloring[i] != PointState.Empty)
             {
-                tracker.Place(i, colouring[i] == PointState.Black ? Color.Black : Color.White);
+                tracker.Place(i, coloring[i] == PointState.Black ? Color.Black : Color.White);
             }
         }
 
-        for (int i = 0; i < colouring.Length; i++)
+        for (int i = 0; i < coloring.Length; i++)
         {
             Point p = tracker.Board.PointAt(i);
             Assert.True(
-                reference.GetChain(p).SetEquals(tracker.Members(i).Take(colouring.Length + 1).Select(tracker.Board.PointAt)),
-                $"Chain differs at ({p.X}, {p.Y}) on {Describe(size, colouring)}.");
+                reference.GetChain(p).SetEquals(tracker.Members(i).Take(coloring.Length + 1).Select(tracker.Board.PointAt)),
+                $"Chain differs at ({p.X}, {p.Y}) on {Diagram.Format(size, coloring)}.");
             Assert.True(
                 reference.GetLiberties(p).SetEquals(tracker.Liberties(i).Select(tracker.Board.PointAt)),
-                $"Liberties differ at ({p.X}, {p.Y}) on {Describe(size, colouring)}.");
+                $"Liberties differ at ({p.X}, {p.Y}) on {Diagram.Format(size, coloring)}.");
         }
-    }
-
-    private static string Describe(int size, PointState[] colouring)
-    {
-        return string.Join("/", colouring.Chunk(size).Select(row => string.Concat(row.Select(s => ".XO"[(int)s]))));
     }
 }

@@ -1,14 +1,14 @@
 # calibration: re-creates the instructor's sabotage 21; the catching test was written for it.
-diff --git a/src/GoEngine.Core/GroupTracker.cs b/src/GoEngine.Core/GroupTracker.cs
-index cff4cc0..3e47fde 100644
---- a/src/GoEngine.Core/GroupTracker.cs
-+++ b/src/GoEngine.Core/GroupTracker.cs
-@@ -47,7 +47,7 @@ internal sealed class GroupTracker
-             throw new InvalidOperationException($"Point {point} is already occupied.");
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 7cf2a76..ea39569 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -55,7 +55,7 @@ internal sealed class ChainTracker
+             throw new InvalidOperationException($"Point {index} is already occupied.");
          }
  
 -        PointState own = color.ToPointState();
 +        PointState own = (PointState)color;
-         _board[point] = own;
-         _parent[point] = point;
-         _size[point] = 1;
+         _journal.Set(_board, index, own);
+         _journal.Set(_parent, index, index);
+         _journal.Set(_stoneCount, index, 1);

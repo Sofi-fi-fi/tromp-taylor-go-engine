@@ -40,4 +40,31 @@ internal static class Diagram
 
         return new PositionSnapshot(size, coloring, toMove, consecutivePasses, blackStonesRemoved, whiteStonesRemoved);
     }
+
+    // One line for failure messages: the rows of Parse joined by '/'.
+    public static string Format(int size, IReadOnlyList<PointState> coloring)
+    {
+        return string.Join('/', coloring.Chunk(size).Select(row => new string([.. row.Select(Symbol)])));
+    }
+
+    public static string Format(PositionSnapshot position)
+    {
+        return Format(position.Size, [.. Enumerable.Range(0, position.Size * position.Size)
+            .Select(i => position[new Point(i % position.Size, i / position.Size)])]);
+    }
+
+    private static char Symbol(PointState state)
+    {
+        switch (state)
+        {
+            case PointState.Empty:
+                return '.';
+            case PointState.Black:
+                return 'X';
+            case PointState.White:
+                return 'O';
+            default:
+                throw new ArgumentOutOfRangeException(nameof(state), state, "Undefined point state.");
+        }
+    }
 }

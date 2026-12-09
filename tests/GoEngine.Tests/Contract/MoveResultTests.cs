@@ -82,11 +82,18 @@ public class MoveResultTests
     }
 
     [Fact]
-    public void Default_IsNotOkAndDiffersFromSuccess()
+    public void Default_IsNotOk()
     {
         MoveResult result = default;
 
         Assert.False(result.IsOk);
+    }
+
+    [Fact]
+    public void Default_DiffersFromSuccess()
+    {
+        MoveResult result = default;
+
         Assert.NotEqual(MoveResult.Success(0), result);
     }
 

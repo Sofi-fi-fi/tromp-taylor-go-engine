@@ -35,18 +35,30 @@ public abstract class MoveContractTests : EngineContractTests
             : [.. rows.Select(r => new string([.. r.Select(c => c switch { 'X' => 'O', 'O' => 'X', _ => c })]))];
     }
 
-    private static MoveResult Call(IGoEngine engine, string call)
+    // Each name states the overload (NoColor: the one without a color), the color and the Endgame point.
+    public enum Turn
     {
-        return call switch
+        PlayNoColor_Empty_3_3,
+        PlayNoColor_Occupied_2_1,
+        PlayNoColor_OffBoard_Minus1_0,
+        PlayNoColor_Suicide_0_0,
+        PlayWhite_Empty_3_3,
+        PassNoColor,
+        PassWhite,
+    }
+
+    private static MoveResult Call(IGoEngine engine, Turn turn)
+    {
+        return turn switch
         {
-            "Play empty" => engine.Play(new Point(3, 3)),
-            "Play occupied" => engine.Play(new Point(2, 1)),
-            "Play outside" => engine.Play(new Point(-1, 0)),
-            "Play suicide" => engine.Play(new Point(0, 0)),
-            "Play with colour" => engine.Play(new Point(3, 3), Color.White),
-            "Pass" => engine.Pass(),
-            "Pass with colour" => engine.Pass(Color.White),
-            _ => throw new ArgumentOutOfRangeException(nameof(call), call, "Unknown call."),
+            Turn.PlayNoColor_Empty_3_3 => engine.Play(new Point(3, 3)),
+            Turn.PlayNoColor_Occupied_2_1 => engine.Play(new Point(2, 1)),
+            Turn.PlayNoColor_OffBoard_Minus1_0 => engine.Play(new Point(-1, 0)),
+            Turn.PlayNoColor_Suicide_0_0 => engine.Play(new Point(0, 0)),
+            Turn.PlayWhite_Empty_3_3 => engine.Play(new Point(3, 3), Color.White),
+            Turn.PassNoColor => engine.Pass(),
+            Turn.PassWhite => engine.Pass(Color.White),
+            _ => throw new ArgumentOutOfRangeException(nameof(turn), turn, "Unknown turn."),
         };
     }
 
@@ -74,7 +86,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rule 5.
     [Fact]
-    public void PlayWithoutColour_UsesPlayerToMove()
+    public void PlayWithoutColor_UsesPlayerToMove()
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
 
@@ -187,7 +199,7 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(Color.Black)]
     [InlineData(Color.White)]
-    public void PlayWithColour_OffBoardOrOccupied_IsRejected(Color colour)
+    public void PlayWithColor_OffBoardOrOccupied_IsRejected(Color color)
     {
         IGoEngine engine = LoadMidGame(
             ".....",
@@ -196,10 +208,10 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....");
 
-        AssertRejected(engine, new Point(5, 0), colour, MoveStatus.OutOfBounds);
-        AssertRejected(engine, new Point(0, -1), colour, MoveStatus.OutOfBounds);
-        AssertRejected(engine, new Point(1, 1), colour, MoveStatus.Occupied);
-        AssertRejected(engine, new Point(2, 1), colour, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(5, 0), color, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(0, -1), color, MoveStatus.OutOfBounds);
+        AssertRejected(engine, new Point(1, 1), color, MoveStatus.Occupied);
+        AssertRejected(engine, new Point(2, 1), color, MoveStatus.Occupied);
     }
 
     // Rule 7.
@@ -223,10 +235,34 @@ public abstract class MoveContractTests : EngineContractTests
             ".X.X.",
             "..X..",
             ".....");
-        AssertPoints([new(3, 1), new(2, 2), new(4, 2), new(3, 3)], engine.GetLiberties(new Point(3, 2)));
-        AssertPoints([new(2, 0), new(1, 1), new(3, 1), new(2, 2)], engine.GetLiberties(new Point(2, 1)));
-        AssertPoints([new(1, 1), new(0, 2), new(2, 2), new(1, 3)], engine.GetLiberties(new Point(1, 2)));
-        AssertPoints([new(2, 2), new(1, 3), new(3, 3), new(2, 4)], engine.GetLiberties(new Point(2, 3)));
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 2)),
+            ".....",
+            "..X*.",
+            ".X*X*",
+            "..X*.",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 1)),
+            "..*..",
+            ".*X*.",
+            ".X*X.",
+            "..X..",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 2)),
+            ".....",
+            ".*X..",
+            "*X*X.",
+            ".*X..",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 3)),
+            ".....",
+            "..X..",
+            ".X*X.",
+            ".*X*.",
+            "..*..");
     }
 
     // Rule 7.
@@ -249,9 +285,27 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....",
             ".....");
-        AssertPoints([new(2, 0), new(4, 0), new(3, 1)], engine.GetLiberties(new Point(3, 0)));
-        AssertPoints([new(0, 0), new(2, 0), new(1, 1)], engine.GetLiberties(new Point(1, 0)));
-        AssertPoints([new(2, 0), new(1, 1), new(3, 1), new(2, 2)], engine.GetLiberties(new Point(2, 1)));
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 0)),
+            ".X*X*",
+            "..X*.",
+            ".....",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 0)),
+            "*X*X.",
+            ".*X..",
+            ".....",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 1)),
+            ".X*X.",
+            ".*X*.",
+            "..*..",
+            ".....",
+            ".....");
     }
 
     // Rule 7.
@@ -274,8 +328,20 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....",
             ".....");
-        AssertPoints([new(0, 0), new(1, 1), new(0, 2)], engine.GetLiberties(new Point(0, 1)));
-        AssertPoints([new(0, 0), new(2, 0), new(1, 1)], engine.GetLiberties(new Point(1, 0)));
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "*X...",
+            "X*...",
+            "*....",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 0)),
+            "*X*..",
+            "X*...",
+            ".....",
+            ".....",
+            ".....");
     }
 
     // Rule 7.
@@ -298,10 +364,34 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....",
             ".....");
-        AssertPoints([new(1, 0), new(3, 0), new(2, 1)], engine.GetLiberties(new Point(2, 0)));
-        AssertPoints([new(0, 0), new(1, 0), new(2, 1), new(0, 2), new(1, 2)], engine.GetLiberties(new Point(0, 1)));
-        AssertPoints([new(3, 0), new(2, 1), new(4, 1), new(3, 2)], engine.GetLiberties(new Point(3, 1)));
-        AssertPoints([new(3, 0), new(4, 1)], engine.GetLiberties(new Point(4, 0)));
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 0)),
+            ".*X*X",
+            "XX*X.",
+            ".....",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "**X.X",
+            "XX*X.",
+            "**...",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 1)),
+            "..X*X",
+            "XX*X*",
+            "...*.",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(4, 0)),
+            "..X*X",
+            "XX.X*",
+            ".....",
+            ".....",
+            ".....");
     }
 
     // Rule 7 and comment 7.
@@ -329,10 +419,34 @@ public abstract class MoveContractTests : EngineContractTests
             ".XO..",
             ".....",
             ".....");
-        AssertPoints([new(1, 1)], engine.GetLiberties(new Point(2, 1)));
-        AssertPoints([new(0, 0), new(1, 1)], engine.GetLiberties(new Point(1, 0)));
-        AssertPoints([new(0, 0), new(1, 1), new(0, 2)], engine.GetLiberties(new Point(0, 1)));
-        AssertPoints([new(1, 1), new(0, 2), new(1, 3)], engine.GetLiberties(new Point(1, 2)));
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 1)),
+            ".XO..",
+            "X*XO.",
+            ".XO..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 0)),
+            "*XO..",
+            "X*XO.",
+            ".XO..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "*XO..",
+            "X*XO.",
+            "*XO..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 2)),
+            ".XO..",
+            "X*XO.",
+            "*XO..",
+            ".*...",
+            ".....");
     }
 
     // Rule 7.
@@ -356,9 +470,27 @@ public abstract class MoveContractTests : EngineContractTests
             "XO...",
             ".....",
             ".....");
-        AssertPoints([new(0, 0), new(1, 0), new(1, 1)], engine.GetChain(new Point(1, 1)));
-        AssertPoints([new(0, 1)], engine.GetLiberties(new Point(0, 0)));
-        AssertPoints([new(0, 1), new(0, 3)], engine.GetLiberties(new Point(0, 2)));
+        AssertMarked(
+            engine.GetChain(new Point(1, 1)),
+            "**O..",
+            ".*O..",
+            "XO...",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "XXO..",
+            "*XO..",
+            "XO...",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 2)),
+            "XXO..",
+            "*XO..",
+            "XO...",
+            "*....",
+            ".....");
     }
 
     // Rule 7.
@@ -382,15 +514,69 @@ public abstract class MoveContractTests : EngineContractTests
             "X.X.X",
             ".X.X.",
             "..X..");
-        AssertPoints([new(2, 1), new(1, 2), new(3, 2), new(2, 3)], engine.GetLiberties(new Point(2, 2)));
-        AssertPoints([new(1, 0), new(3, 0), new(2, 1)], engine.GetLiberties(new Point(2, 0)));
-        AssertPoints([new(1, 0), new(0, 1), new(2, 1), new(1, 2)], engine.GetLiberties(new Point(1, 1)));
-        AssertPoints([new(3, 0), new(2, 1), new(4, 1), new(3, 2)], engine.GetLiberties(new Point(3, 1)));
-        AssertPoints([new(0, 1), new(1, 2), new(0, 3)], engine.GetLiberties(new Point(0, 2)));
-        AssertPoints([new(4, 1), new(3, 2), new(4, 3)], engine.GetLiberties(new Point(4, 2)));
-        AssertPoints([new(1, 2), new(0, 3), new(2, 3), new(1, 4)], engine.GetLiberties(new Point(1, 3)));
-        AssertPoints([new(3, 2), new(2, 3), new(4, 3), new(3, 4)], engine.GetLiberties(new Point(3, 3)));
-        AssertPoints([new(2, 3), new(1, 4), new(3, 4)], engine.GetLiberties(new Point(2, 4)));
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 2)),
+            "..X..",
+            ".X*X.",
+            "X*X*X",
+            ".X*X.",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 0)),
+            ".*X*.",
+            ".X*X.",
+            "X.X.X",
+            ".X.X.",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 1)),
+            ".*X..",
+            "*X*X.",
+            "X*X.X",
+            ".X.X.",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 1)),
+            "..X*.",
+            ".X*X*",
+            "X.X*X",
+            ".X.X.",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 2)),
+            "..X..",
+            "*X.X.",
+            "X*X.X",
+            "*X.X.",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(4, 2)),
+            "..X..",
+            ".X.X*",
+            "X.X*X",
+            ".X.X*",
+            "..X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 3)),
+            "..X..",
+            ".X.X.",
+            "X*X.X",
+            "*X*X.",
+            ".*X..");
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 3)),
+            "..X..",
+            ".X.X.",
+            "X.X*X",
+            ".X*X*",
+            "..X*.");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 4)),
+            "..X..",
+            ".X.X.",
+            "X.X.X",
+            ".X*X.",
+            ".*X*.");
     }
 
     // Rule 3.
@@ -473,8 +659,20 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....");
         Assert.Equal(Color.White, after.ToMove);
-        AssertPoints([new(1, 0), new(3, 0), new(2, 1)], engine.GetLiberties(new Point(2, 0)));
-        AssertPoints([new(0, 0), new(1, 0), new(2, 1), new(0, 2), new(1, 2)], engine.GetLiberties(new Point(0, 1)));
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 0)),
+            ".*O*.",
+            "OO*..",
+            ".....",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "**O..",
+            "OO*..",
+            "**...",
+            ".....",
+            ".....");
     }
 
     // Rule 7.
@@ -499,13 +697,34 @@ public abstract class MoveContractTests : EngineContractTests
             ".....",
             ".....");
         Assert.Equal(Color.White, after.ToMove);
-        AssertPoints(
-            [new(0, 0), new(4, 0), new(1, 1), new(2, 1), new(3, 1)], engine.GetLiberties(new Point(2, 0)));
-        AssertPoints([new(0, 0), new(1, 1), new(0, 2)], engine.GetLiberties(new Point(0, 1)));
-        AssertPoints([new(4, 0), new(3, 1), new(4, 2)], engine.GetLiberties(new Point(4, 1)));
-        AssertPoints(
-            [new(1, 1), new(2, 1), new(3, 1), new(0, 2), new(4, 2), new(1, 3), new(2, 3), new(3, 3)],
-            engine.GetLiberties(new Point(2, 2)));
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 0)),
+            "*OOO*",
+            "O***O",
+            ".OOO.",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "*OOO.",
+            "O*..O",
+            "*OOO.",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(4, 1)),
+            ".OOO*",
+            "O..*O",
+            ".OOO*",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(2, 2)),
+            ".OOO.",
+            "O***O",
+            "*OOO*",
+            ".***.",
+            ".....");
     }
 
     // Rule 7 and IGoEngine.
@@ -536,7 +755,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rules 5 and 7.
     [Fact]
-    public void WhiteToMove_PlayWithoutColour_CapturesForWhite()
+    public void WhiteToMove_PlayWithoutColor_CapturesForWhite()
     {
         IGoEngine engine = Load(
             [
@@ -563,9 +782,27 @@ public abstract class MoveContractTests : EngineContractTests
         Assert.Equal(7, after.BlackStonesRemoved);
         Assert.Equal(6, after.WhiteStonesRemoved);
         Assert.Equal(Color.Black, after.ToMove);
-        AssertPoints([new(0, 0), new(1, 0), new(2, 1), new(0, 2), new(1, 2)], engine.GetLiberties(new Point(0, 1)));
-        AssertPoints([new(3, 0), new(2, 1), new(4, 1), new(3, 2)], engine.GetLiberties(new Point(3, 1)));
-        AssertPoints([new(3, 0), new(4, 1)], engine.GetLiberties(new Point(4, 0)));
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 1)),
+            "**O.O",
+            "OO*O.",
+            "**...",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(3, 1)),
+            "..O*O",
+            "OO*O*",
+            "...*.",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(4, 0)),
+            "..O*O",
+            "OO.O*",
+            ".....",
+            ".....",
+            ".....");
     }
 
     // Rule 7 and IGoEngine.
@@ -620,7 +857,7 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData(3, 0, 0)]
     [InlineData(0, -1, 0)]
     [InlineData(3, 5, 0)]
-    public void UndefinedColour_Throws(int color, int x, int y)
+    public void UndefinedColor_Throws(int color, int x, int y)
     {
         IGoEngine engine = Load(
             ".....",
@@ -648,7 +885,13 @@ public abstract class MoveContractTests : EngineContractTests
 
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 0), Color.White));
 
-        AssertPoints([new(1, 0), new(2, 0), new(0, 1), new(3, 1), new(1, 2), new(2, 2)], before);
+        AssertMarked(
+            before,
+            ".**..",
+            "*XX*.",
+            ".**..",
+            ".....",
+            ".....");
         Assert.DoesNotContain(new Point(1, 0), engine.GetLiberties(new Point(1, 1)));
     }
 
@@ -682,7 +925,7 @@ public abstract class MoveContractTests : EngineContractTests
 
     // Rule 5 and IGoEngine.
     [Fact]
-    public void WhiteToMove_PassWithoutColour_PassesForWhite()
+    public void WhiteToMove_PassWithoutColor_PassesForWhite()
     {
         IGoEngine engine = Load(Endgame, Color.White, blackStonesRemoved: 4, whiteStonesRemoved: 6);
 
@@ -709,7 +952,7 @@ public abstract class MoveContractTests : EngineContractTests
         Assert.Equal(MoveResult.Success(0), engine.Pass(second));
         PositionSnapshot after = engine.Snapshot();
         Assert.True(after.IsOver);
-        Assert.Equal(2, after.ConsecutivePasses);
+        Assert.Equal(PositionSnapshot.PassesToEndGame, after.ConsecutivePasses);
     }
 
     // Rule 8.
@@ -730,36 +973,36 @@ public abstract class MoveContractTests : EngineContractTests
     // Rule 8 and IGoEngine.
     // Catches: OutOfBounds, Occupied or Suicide reported before GameOver.
     [Theory]
-    [InlineData("Play empty")]
-    [InlineData("Play occupied")]
-    [InlineData("Play outside")]
-    [InlineData("Play suicide")]
-    [InlineData("Play with colour")]
-    [InlineData("Pass")]
-    [InlineData("Pass with colour")]
-    public void LoadedGameOver_EveryTurnIsRejected(string call)
+    [InlineData(Turn.PlayNoColor_Empty_3_3)]
+    [InlineData(Turn.PlayNoColor_Occupied_2_1)]
+    [InlineData(Turn.PlayNoColor_OffBoard_Minus1_0)]
+    [InlineData(Turn.PlayNoColor_Suicide_0_0)]
+    [InlineData(Turn.PlayWhite_Empty_3_3)]
+    [InlineData(Turn.PassNoColor)]
+    [InlineData(Turn.PassWhite)]
+    public void LoadedGameOver_EveryTurnIsRejected(Turn turn)
     {
         IGoEngine engine = Load(Endgame, consecutivePasses: 2, blackStonesRemoved: 4, whiteStonesRemoved: 6);
 
-        AssertRejected(engine, () => Call(engine, call), MoveStatus.GameOver);
+        AssertRejected(engine, () => Call(engine, turn), MoveStatus.GameOver);
     }
 
     // Rule 8.
     [Theory]
-    [InlineData("Play empty")]
-    [InlineData("Play occupied")]
-    [InlineData("Play outside")]
-    [InlineData("Play suicide")]
-    [InlineData("Play with colour")]
-    [InlineData("Pass")]
-    [InlineData("Pass with colour")]
-    public void GameEndedByTwoPasses_EveryTurnIsRejected(string call)
+    [InlineData(Turn.PlayNoColor_Empty_3_3)]
+    [InlineData(Turn.PlayNoColor_Occupied_2_1)]
+    [InlineData(Turn.PlayNoColor_OffBoard_Minus1_0)]
+    [InlineData(Turn.PlayNoColor_Suicide_0_0)]
+    [InlineData(Turn.PlayWhite_Empty_3_3)]
+    [InlineData(Turn.PassNoColor)]
+    [InlineData(Turn.PassWhite)]
+    public void GameEndedByTwoPasses_EveryTurnIsRejected(Turn turn)
     {
         IGoEngine engine = Load(Endgame, blackStonesRemoved: 4, whiteStonesRemoved: 6);
         Assert.Equal(MoveResult.Success(0), engine.Pass());
         Assert.Equal(MoveResult.Success(0), engine.Pass());
 
-        AssertRejected(engine, () => Call(engine, call), MoveStatus.GameOver);
+        AssertRejected(engine, () => Call(engine, turn), MoveStatus.GameOver);
     }
 
     // Rule 1 and IGoEngine.
@@ -768,7 +1011,7 @@ public abstract class MoveContractTests : EngineContractTests
     [InlineData(3, 0)]
     [InlineData(0, 2)]
     [InlineData(3, 2)]
-    public void PassUndefinedColour_Throws(int color, int consecutivePasses)
+    public void PassUndefinedColor_Throws(int color, int consecutivePasses)
     {
         IGoEngine engine = Load(
             Endgame, consecutivePasses: consecutivePasses, blackStonesRemoved: 4, whiteStonesRemoved: 6);
@@ -782,7 +1025,7 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PlayUndefinedColour_AfterGameOver_Throws(int color)
+    public void PlayUndefinedColor_AfterGameOver_Throws(int color)
     {
         IGoEngine engine = Load(Endgame, consecutivePasses: 2, blackStonesRemoved: 4, whiteStonesRemoved: 6);
         PositionSnapshot before = engine.Snapshot();
@@ -796,14 +1039,39 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PlayUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    public void PlayUndefinedColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int color)
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
         EngineState start = CaptureState(engine);
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
 
         AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
-            engine, () => engine.Play(new Point(3, 3), (Color)colour), undoTo: start);
+            engine, () => engine.Play(new Point(3, 3), (Color)color), undoTo: start);
+    }
+
+    // T12, IGoEngine: a rejected Play changes nothing, the undo history included.
+    // Catches: an undo entry pushed before a rule rejects the move, so Undo reverts nothing.
+    // (0, 0) is suicide for White, (4, 4) for Black; Black plays (2, 2) first.
+    [Theory]
+    [InlineData(2, 2, Color.Black, MoveStatus.Occupied)]
+    [InlineData(2, 2, Color.White, MoveStatus.Occupied)]
+    [InlineData(5, 2, Color.Black, MoveStatus.OutOfBounds)]
+    [InlineData(-1, 0, Color.White, MoveStatus.OutOfBounds)]
+    [InlineData(0, 0, Color.White, MoveStatus.Suicide)]
+    [InlineData(4, 4, Color.Black, MoveStatus.Suicide)]
+    public void RejectedPlayWithColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(
+        int x, int y, Color color, MoveStatus status)
+    {
+        IGoEngine engine = Load(
+            ".X...",
+            "X....",
+            ".....",
+            "....O",
+            "...O.");
+        EngineState start = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
+
+        AssertRejected(engine, new Point(x, y), color, status, undoTo: start);
     }
 
     // IGoEngine.
@@ -811,13 +1079,13 @@ public abstract class MoveContractTests : EngineContractTests
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PassUndefinedColour_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int colour)
+    public void PassUndefinedColor_AfterAcceptedMove_ChangesNothing_UndoRevertsThatMove(int color)
     {
         IGoEngine engine = CreateEngine(RuleSet.CreateForTests(5));
         EngineState start = CaptureState(engine);
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(2, 2)));
 
         AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(
-            engine, () => engine.Pass((Color)colour), undoTo: start);
+            engine, () => engine.Pass((Color)color), undoTo: start);
     }
 }

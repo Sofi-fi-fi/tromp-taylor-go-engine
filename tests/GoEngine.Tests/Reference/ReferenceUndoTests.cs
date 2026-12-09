@@ -6,13 +6,5 @@ namespace GoEngine.Tests.Reference;
 
 public sealed class ReferenceUndoTests : UndoContractTests
 {
-    protected override IGoEngine CreateEngine(RuleSet rules)
-    {
-        return new ReferenceEngine(rules);
-    }
-
-    protected override IGoEngine CreateEngine(RuleSet rules, PositionSnapshot position)
-    {
-        return new ReferenceEngine(rules, position);
-    }
+    protected override IGoEngineFactory Factory { get; } = new ReferenceEngineFactory();
 }

@@ -1,0 +1,173 @@
+# Design decisions
+
+Decisions made while implementing the move engine. Each one refines a section of the approved
+design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)), which stays
+unchanged. Where they differ, the design document states what is required and this file states how it is
+implemented.
+
+## Contents
+
+1. [Move journal and place-and-rollback](#1-move-journal-and-place-and-rollback)
+2. [Liberty sets journaled point by point](#2-liberty-sets-journaled-point-by-point)
+3. [IGoEngineFactory and load conditions](#3-igoenginefactory-and-load-conditions)
+4. ["Removed stones" vs "captured"](#4-removed-stones-vs-captured)
+5. [ChainTracker naming: Tromp's string = chain](#5-chaintracker-naming-tromps-string--chain)
+6. [Read-only BoardView and checked IndexOf](#6-read-only-boardview-and-checked-indexof)
+7. [Review of the move engine: oracle placement, rollback point, loads, visibility](#7-review-of-the-move-engine-oracle-placement-rollback-point-loads-visibility)
+
+## 1. Move journal and place-and-rollback
+
+**Refines:** design.md §4 "Architecture", Key principles ("Undo is implemented with a per-move change
+journal") and Main Core types (GroupTracker, MoveResolver, GameState).
+
+**Decision.**
+- `MoveJournal` (internal) records every write to the engine state before it happens: where it goes and
+  the old value.
+  - The `ChainTracker` writes: board point, parent, stone count, next, the liberty-set slot, and each
+    single liberty added or removed.
+  - The `GameState` writes: turn, pass count, removed-stone counters.
+- No other code assigns those arrays.
+- `Mark()` returns the journal length. `RollbackTo(mark)` undoes the entries newest first and truncates
+  the journal. A negative mark, or one past the end, throws `ArgumentOutOfRangeException`.
+- Play uses place-and-rollback:
+  1. `GoGame.Play` takes a mark; `MoveResolver` places the stone.
+  2. It removes opponent chains without liberties for real.
+  3. It judges the own chain on the resulting board.
+  4. On a rejected move (Suicide; Superko once positional superko is implemented) `GoGame.Play` rolls back to the mark (see §7).
+- `GoGame.Undo` pops the mark of the last accepted call and rolls back to it.
+
+**Why.**
+- The alternative, predict-then-apply, would need the capture rule twice: once to predict and once to
+  apply. With place-and-rollback the capture rule is coded once.
+- A rejection runs the same code as Undo, so testing one also tests the other.
+- Rollback costs O(number of changes), not O(N²) for a stored snapshot.
+- Because the journal is the only way to write, a forgotten write cannot hide: a property test rolls
+  back to every mark and compares the full captured tracker state.
+
+## 2. Liberty sets journaled point by point
+
+**Refines:** design.md §4 "Architecture", Main Core types (GroupTracker: incremental liberty tracking;
+"undo rolls them back in reverse order").
+
+**Decision.** A liberty set is never replaced or merged as a whole. When chains merge, the smaller root's
+liberties are added to the larger root's set one point at a time with `MoveJournal.Add`, which records an
+entry only when the point was actually missing (`UnionWith` is not used). Removing a liberty records only an
+effective removal. Detaching the smaller root's set is a separate slot write.
+
+**Why.** Each journal entry is then exactly one real change, so rollback is a reverse replay with no
+knowledge of chain shape: no chain walk is needed to undo a merge, and the journal grows with the number of
+changed liberties, not with chain size. A chain walk would have to recompute which liberties belonged to
+which chain before the merge, which is the kind of logic the journal exists to avoid.
+
+## 3. IGoEngineFactory and load conditions
+
+**Refines:**
+- design.md §4 "Architecture": Key principles ("Single contract"), and Solution structure (GoEngine.Reference
+  "has public loading of an arbitrary position").
+- design.md §6 "Testing strategy": Exhaustive testing on small boards ("each colouring is loaded into both
+  engines as the first superko history entry").
+
+**Decision.** `IGoEngineFactory` is public in GoEngine.Core, next to `IGoEngine`, with
+`NewGame(RuleSet rules)` and `Load(RuleSet rules, PositionSnapshot position)`.
+- **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference). `GoGameFactory` and
+  `GoGame` stay internal while Core lacks superko and scoring, because a public factory must not hand out an
+  engine that breaks the `IGoEngine` contract; they are made public when area scoring is added and the contract is fully
+  implemented.
+- **Load conditions:**
+  - A null argument throws `ArgumentNullException`.
+  - A position whose size differs from the rule set throws `ArgumentException`.
+  - A position with a chain without liberties throws `ArgumentException`.
+  - The loaded colouring is the first superko history entry.
+  - `Undo` stops at the loaded state and returns `false`.
+  - A position with `PositionSnapshot.PassesToEndGame` consecutive passes is a finished game.
+
+**Why.**
+- One factory with the same conditions lets every contract suite be an abstract class over `Factory`, with
+  a one-line subclass per engine.
+- Differential and exhaustive tests can start either engine from any position.
+- A chain without liberties cannot arise in a game, so such a position is a caller error, not a game state.
+- Stating the conditions once, on the interface, keeps the two engines from drifting apart.
+
+## 4. "Removed stones" vs "captured"
+
+**Refines:** design.md §2 "Domain", Terms (Capture, Suicide), and the counters named in §5 (Undo
+invariant), §6 (exhaustive comparison) and §7 (differential comparison).
+
+**Decision.** Two terms, used consistently in code, tests and documents:
+
+- **Removed stones**: stones taken off the board after a move, by capture or by an allowed suicide. The
+  snapshot counters `BlackStonesRemoved` and `WhiteStonesRemoved` count removed stones of their own colour.
+- **Captured**: opponent stones only (`MoveResult.Captured`). Own stones removed by an allowed suicide are
+  `MoveResult.SelfCaptured`, never "captured".
+
+After `Play(color)`, the opponent's removed counter grows by `Captured` and the mover's by `SelfCaptured`.
+
+**Why.**
+- With suicide allowed, a counter called "captures" would hide the mover's own stones, so
+  "stones on board = placed − removed" would no longer follow from the names.
+- Two distinct words make the counter checks (MV2, MV8) unambiguous.
+
+## 5. ChainTracker naming: Tromp's string = chain
+
+**Refines:** design.md §2 "Domain", Terms (Chain (group)), and §4 "Architecture", Main Core types
+(GroupTracker).
+
+**Decision.**
+- **Chain:** the type named GroupTracker in the design document is `ChainTracker`. What the Tromp-Taylor
+  rules call a "string" is a "chain" everywhere in the project; the `ChainTracker` class comment says so
+  once.
+- **Index:** an `int` that means a board index is named `index`, not `point`.
+- **Stone count:** the union-find size array is `_stoneCount` ("union by stone count").
+- **Colour:** identifiers use `Color`, `color` and `coloring`, as the public API does.
+
+**Why.**
+- "Group" collides with general programming vocabulary, while "chain" is the term in design.md §2.
+- One word for one concept avoids readers wondering whether a "group" and a "chain" differ.
+- The `index` name separates a board index from a `Point`.
+- `_stoneCount` says what is compared when two chains merge.
+
+## 6. Read-only BoardView and checked IndexOf
+
+**Refines:** design.md §4 "Architecture", Main Core types (Board: "array of points, size, neighbours").
+
+**Decision.**
+- **BoardView:** `ChainTracker.Board` returns `BoardView`, a `readonly struct` exposing only `Size`,
+  `PointCount`, the getter, `IndexOf`, `PointAt`, `Contains` and `Neighbours`. Writing to the tracker's
+  board outside `ChainTracker` does not compile.
+- **Checked index:** `Board.IndexOf` throws `ArgumentOutOfRangeException` for a point off the board.
+  `Board.Contains(Point)` is the check callers use first; `MoveResolver` uses it to return `OutOfBounds`.
+- **Shared layout:** one internal row-major helper (`RowMajor.Index`) is used by `Board` and
+  `PositionSnapshot`.
+
+**Why.**
+- **Why a struct:** an interface could be cast back to `Board` and written to directly. That write would
+  bypass the journal and the chain bookkeeping. A struct cannot be cast back.
+- **Why checked:** an unchecked row-major index maps some off-board points onto other points; for example
+  (size, 0) becomes (0, 1). A wrong point would then silently read or write another point instead of
+  failing.
+- **Why one helper:** the board and the snapshot cannot disagree on the layout.
+
+## 7. Review of the move engine: oracle placement, rollback point, loads, visibility
+
+**Refines:** design.md §4 "Architecture" (Main Core types: MoveResolver, GoGame) and §6 "Testing strategy"
+(the Reference as a test oracle; coverage and mutation targets for the core).
+
+**Decision.**
+- **Checker in the tests:** `ChainTrackerChecker` lives in `tests/GoEngine.Tests/Core/Chains/`. Only
+  `ChainTrackerState` and `ChainTracker.CaptureState()` stay in Core, because they must read the tracker's
+  private arrays.
+- **One rollback point:** `GoGame.Play` takes the mark before `MoveResolver.Play` and rolls back to it on
+  every rejected result. `MoveResolver` takes no mark and never rolls back.
+- **Loads outside the journal:** a load places its stones with `ChainTracker.Place` and then clears the
+  journal (`MoveJournal.Clear`), so the journal is empty right after a load.
+- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` are internal (see §3).
+
+**Why.**
+- **Checker:** it is a test oracle, like the Reference. Kept in `src/`, it counted towards Core lines,
+  coverage and mutation score, and its unobservable mutants needed a survivor class of their own.
+- **Rollback point:** a future rejection branch (positional superko, once implemented) cannot forget to roll back,
+  because rolling back is not its job.
+- **Loads:** `Place` is the one code path that keeps the union-find and liberty sets consistent, so loading
+  reuses it instead of a second, unjournaled copy. Undo never goes back past the loaded position, so the
+  load entries would only hold memory for the whole game.
+- **Visibility:** a public factory must not hand out an engine that breaks the `IGoEngine` contract.

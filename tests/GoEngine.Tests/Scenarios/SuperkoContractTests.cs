@@ -161,6 +161,7 @@ public abstract class SuperkoContractTests : EngineContractTests
         Assert.Equal(MoveResult.Success(1), engine.Play(new Point(2, 1)));
         Assert.Equal(MoveResult.Success(0), engine.Play(new Point(0, 2), Color.Black));
 
+        // The coloring the rejected suicide would have left (both Black stones removed): Superko if it was recorded.
         Assert.Equal(MoveResult.Success(3), engine.Play(new Point(2, 2)));
 
         AssertBoard(
@@ -253,5 +254,22 @@ public abstract class SuperkoContractTests : EngineContractTests
         Assert.Equal(1, afterPass.ConsecutivePasses);
 
         AssertRejected(engine, KoRetake, Color.White, MoveStatus.Superko);
+    }
+
+    // Rule 6 and IGoEngine.
+    [Fact]
+    public void UndoKoCapture_RollsHistoryBack()
+    {
+        IGoEngine engine = Load(KoBeforeWhiteStone, toMove: Color.White);
+        Assert.Equal(MoveResult.Success(0), engine.Play(KoRetake));
+        EngineState beforeCapture = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
+        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
+
+        Assert.True(engine.Undo());
+        AssertSameState(beforeCapture, engine);
+
+        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
+        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
     }
 }

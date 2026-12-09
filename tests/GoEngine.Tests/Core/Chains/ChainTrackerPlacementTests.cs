@@ -1,11 +1,11 @@
 using GoEngine.Core;
 using Xunit;
-using static GoEngine.Tests.Core.Groups.TrackerHelpers;
+using static GoEngine.Tests.Core.Chains.TrackerHelpers;
 
-namespace GoEngine.Tests.Core.Groups;
+namespace GoEngine.Tests.Core.Chains;
 
 // Design §5: union-find chains and liberties equal a full flood fill (expected sets by hand).
-public class GroupTrackerPlacementTests
+public class ChainTrackerPlacementTests
 {
     [Theory]
     [InlineData(2, 2, new[] { 2, 1, 1, 2, 3, 2, 2, 3 })]
@@ -13,7 +13,7 @@ public class GroupTrackerPlacementTests
     [InlineData(0, 0, new[] { 1, 0, 0, 1 })]
     public void SingleStone_LibertiesAreItsOnBoardNeighbours(int x, int y, int[] liberties)
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
 
         Place(tracker, Color.Black, x, y);
 
@@ -24,7 +24,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void EmptyPoint_HasNoMembersAndNoLiberties()
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.Black, 1, 1);
 
         Assert.Empty(tracker.Members(tracker.Board.IndexOf(new Point(0, 0))));
@@ -34,7 +34,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void PlacingNextToOwnChain_MergesChainsAndLiberties()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.Black, 1, 2);
 
         Place(tracker, Color.Black, 2, 2);
@@ -51,7 +51,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void StoneJoiningChainsFromAllFourSides_MakesOneChain()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.Black, 2, 1);
         Place(tracker, Color.Black, 1, 2);
         Place(tracker, Color.Black, 3, 2);
@@ -70,9 +70,9 @@ public class GroupTrackerPlacementTests
     }
 
     // Black chain around (2, 2) on three sides: (1, 1)-(3, 1), (1, 2) and (3, 2).
-    private static GroupTracker ThreeSidedChain()
+    private static ChainTracker ThreeSidedChain()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.Black, 1, 1);
         Place(tracker, Color.Black, 2, 1);
         Place(tracker, Color.Black, 3, 1);
@@ -85,7 +85,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void OpponentStoneTouchingOneChainFromThreeSides_RemovesExactlyOneLiberty()
     {
-        GroupTracker tracker = ThreeSidedChain();
+        ChainTracker tracker = ThreeSidedChain();
         Point[] before =
             [new(1, 0), new(2, 0), new(3, 0), new(0, 1), new(4, 1), new(0, 2), new(2, 2), new(4, 2), new(1, 3), new(3, 3)];
         AssertPoints(tracker, before, Liberties(tracker, 2, 1));
@@ -101,7 +101,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void OwnStoneTouchingOneChainFromThreeSides_JoinsItOnce()
     {
-        GroupTracker tracker = ThreeSidedChain();
+        ChainTracker tracker = ThreeSidedChain();
         int root = Root(tracker, 1, 1);
 
         Place(tracker, Color.Black, 2, 2);
@@ -122,7 +122,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void PlacingNextToOpponentChain_RemovesThatLibertyFromIt()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.Black, 2, 2);
 
         Place(tracker, Color.White, 3, 2);
@@ -137,7 +137,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void OpponentChain_MayReachZeroLiberties()
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.White, 0, 0);
         Place(tracker, Color.Black, 1, 0);
 
@@ -153,7 +153,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void OwnChain_MayReachZeroLiberties()
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.White, 1, 0);
         Place(tracker, Color.White, 0, 1);
 
@@ -166,9 +166,9 @@ public class GroupTrackerPlacementTests
     }
 
     [Fact]
-    public void FullBoardOfOneColour_IsOneChainWithoutLiberties()
+    public void FullBoardOfOneColor_IsOneChainWithoutLiberties()
     {
-        GroupTracker tracker = new(2);
+        ChainTracker tracker = new(2);
         Place(tracker, Color.Black, 0, 0);
         Place(tracker, Color.Black, 1, 1);
         Place(tracker, Color.Black, 1, 0);
@@ -181,7 +181,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void MergedChain_MembersAreWalkedFromEveryStone()
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Place(tracker, Color.Black, 0, 2);
         Place(tracker, Color.Black, 1, 2);
         Place(tracker, Color.Black, 3, 2);
@@ -203,7 +203,7 @@ public class GroupTrackerPlacementTests
     [InlineData(true)]
     public void Merge_RootIsTheLargerChainsRoot(bool largerAbove)
     {
-        GroupTracker tracker = new(5);
+        ChainTracker tracker = new(5);
         Point[] large = largerAbove ? [new(1, 0), new(2, 0), new(2, 1)] : [new(2, 3), new(2, 4), new(3, 4)];
         Point small = largerAbove ? new(2, 3) : new(2, 1);
         foreach (Point p in large)
@@ -232,7 +232,7 @@ public class GroupTrackerPlacementTests
         //   . . . . A . .
         //   . . . . A A A
         //   . . . . . . .
-        GroupTracker tracker = new(7);
+        ChainTracker tracker = new(7);
         foreach ((int x, int y) in new[] { (4, 3), (5, 3), (6, 3), (4, 5), (5, 5), (6, 5), (4, 4) })
         {
             Place(tracker, Color.Black, x, y);
@@ -260,7 +260,7 @@ public class GroupTrackerPlacementTests
     [InlineData(2, 1, Color.Black)]
     public void PlacingOnOccupiedPoint_Throws_AndLeavesTrackerUnchanged(int x, int y, Color color)
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.Black, 0, 0);
         Place(tracker, Color.Black, 1, 0);
         Place(tracker, Color.White, 2, 1);
@@ -271,7 +271,7 @@ public class GroupTrackerPlacementTests
     [Fact]
     public void Root_OfEmptyPoint_Throws()
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.Black, 0, 0);
 
         Assert.Throws<InvalidOperationException>(() => Root(tracker, 1, 1));
@@ -282,22 +282,27 @@ public class GroupTrackerPlacementTests
     [InlineData(20)]
     public void Constructor_SizeOutOfRange_Throws(int size)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GroupTracker(size));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChainTracker(size));
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public void PlacingUndefinedColour_Throws_AndLeavesTrackerUnchanged(int colour)
+    public void PlacingUndefinedColor_Throws_AndLeavesTrackerUnchanged(int color)
     {
-        GroupTracker tracker = new(3);
+        ChainTracker tracker = new(3);
         Place(tracker, Color.Black, 0, 0);
 
-        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(tracker, () => Place(tracker, (Color)colour, 1, 0));
+        AssertThrowsAndChangesNothing<ArgumentOutOfRangeException>(tracker, () => Place(tracker, (Color)color, 1, 0));
     }
 
     private static Point[] Points(int[] xy)
     {
+        if (xy.Length % 2 != 0)
+        {
+            throw new ArgumentException($"Coordinates come in x, y pairs; got {xy.Length} numbers.", nameof(xy));
+        }
+
         return [.. Enumerable.Range(0, xy.Length / 2).Select(i => new Point(xy[2 * i], xy[2 * i + 1]))];
     }
 }

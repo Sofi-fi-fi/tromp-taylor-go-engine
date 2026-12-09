@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace GoEngine.Core;
 
 /// <summary>
@@ -10,10 +13,11 @@ namespace GoEngine.Core;
 /// </remarks>
 public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
 {
-    private const int MinSnapshotSize = 2;
+    /// <summary>Consecutive passes that end the game; no larger pass count can occur.</summary>
+    public const int PassesToEndGame = 2;
 
-    // Two passes in a row end the game, so no larger count can occur.
-    private const int MaxConsecutivePasses = 2;
+    // Snapshots exist for every board a RuleSet can have, test sizes included.
+    private const int MinSnapshotSize = RuleSet.MinTestSize;
 
     private readonly PointState[] _coloring;
 
@@ -31,7 +35,7 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     /// of <see cref="Point"/> <c>p</c> is at index <c>p.Y * size + p.X</c>.
     /// </param>
     /// <param name="toMove">A defined <see cref="Color"/>: the player who moves next.</param>
-    /// <param name="consecutivePasses">Passes played in a row before this position, from <c>0</c> to <c>2</c>.</param>
+    /// <param name="consecutivePasses">Passes played in a row before this position, from <c>0</c> to <see cref="PassesToEndGame"/>.</param>
     /// <param name="blackStonesRemoved">Black stones removed so far; not negative.</param>
     /// <param name="whiteStonesRemoved">White stones removed so far; not negative.</param>
     /// <exception cref="ArgumentNullException"><paramref name="coloring"/> is <see langword="null"/>.</exception>
@@ -79,7 +83,7 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(consecutivePasses);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(consecutivePasses, MaxConsecutivePasses);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(consecutivePasses, PassesToEndGame);
         ArgumentOutOfRangeException.ThrowIfNegative(blackStonesRemoved);
         ArgumentOutOfRangeException.ThrowIfNegative(whiteStonesRemoved);
 
@@ -100,7 +104,7 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     public int ConsecutivePasses { get; }
 
     /// <summary>Whether the game has ended; computed from <see cref="ConsecutivePasses"/>, not stored.</summary>
-    public bool IsOver => ConsecutivePasses == MaxConsecutivePasses;
+    public bool IsOver => ConsecutivePasses == PassesToEndGame;
 
     /// <summary>
     /// Black stones removed so far: captured by White (<see cref="MoveResult.Captured"/>) and removed
@@ -124,13 +128,19 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     {
         get
         {
-            if (point.X < 0 || point.X >= Size || point.Y < 0 || point.Y >= Size)
+            if (!Contains(point))
             {
                 throw new ArgumentOutOfRangeException(nameof(point), point, "The point is outside the board.");
             }
 
-            return _coloring[point.Y * Size + point.X];
+            return _coloring[RowMajor.Index(Size, point.X, point.Y)];
         }
+    }
+
+    /// <summary>Whether <paramref name="point"/> lies on the board.</summary>
+    public bool Contains(Point point)
+    {
+        return point.X >= 0 && point.X < Size && point.Y >= 0 && point.Y < Size;
     }
 
     /// <summary>Compares two snapshots by value.</summary>
@@ -174,6 +184,33 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     public override bool Equals(object? obj)
     {
         return obj is PositionSnapshot other && Equals(other);
+    }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        // For test and debug output: rows in the test diagram format (X Black, O White, . empty), then
+        // turn, passes and removed stones; '\n' rather than Environment.NewLine, so the text is the same
+        // on every platform.
+        StringBuilder text = new();
+        for (int y = 0; y < Size; y++)
+        {
+            for (int x = 0; x < Size; x++)
+            {
+                text.Append(_coloring[RowMajor.Index(Size, x, y)] switch
+                {
+                    PointState.Black => 'X',
+                    PointState.White => 'O',
+                    _ => '.',
+                });
+            }
+
+            text.Append('\n');
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"{ToMove} to move; passes {ConsecutivePasses}; ");
+        text.Append(CultureInfo.InvariantCulture, $"removed Black {BlackStonesRemoved}, White {WhiteStonesRemoved}");
+        return text.ToString();
     }
 
     /// <inheritdoc/>

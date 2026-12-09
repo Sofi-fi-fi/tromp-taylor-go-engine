@@ -1,0 +1,40 @@
+# Defect 1: the own chain is judged before opponent chains are removed, so a capturing move is Suicide.
+diff --git a/src/GoEngine.Core/MoveResolver.cs b/src/GoEngine.Core/MoveResolver.cs
+--- a/src/GoEngine.Core/MoveResolver.cs
++++ b/src/GoEngine.Core/MoveResolver.cs
+@@ -38,6 +38,17 @@ internal sealed class MoveResolver
+ 
+         _tracker.Place(index, color);
+ 
++        int selfCaptured = 0;
++        if (_tracker.LibertyCount(index) == 0)
++        {
++            if (!_rules.AllowSuicide)
++            {
++                return MoveResult.Rejected(MoveStatus.Suicide);
++            }
++
++            selfCaptured = _tracker.RemoveChain(index);
++        }
++
+         // Opponent chains first: suicide is judged on the board after them. A removed chain's other
+         // neighbours of the stone are empty by the time the loop reaches them, so a chain touching
+         // the stone from several sides is removed and counted once.
+@@ -51,17 +62,6 @@ internal sealed class MoveResolver
+             }
+         }
+ 
+-        int selfCaptured = 0;
+-        if (_tracker.LibertyCount(index) == 0)
+-        {
+-            if (!_rules.AllowSuicide)
+-            {
+-                return MoveResult.Rejected(MoveStatus.Suicide);
+-            }
+-
+-            selfCaptured = _tracker.RemoveChain(index);
+-        }
+-
+         // Positional superko, once implemented, goes here, on the coloring after both removals; a repeat is
+         // rejected like Suicide, and GoGame.Play rolls it back.
+         _state.RecordPlay(color, captured, selfCaptured);
