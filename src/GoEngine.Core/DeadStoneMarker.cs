@@ -20,6 +20,59 @@ public static class DeadStoneMarker
     /// </exception>
     public static ScoreResult Score(RuleSet rules, PositionSnapshot position, IReadOnlyCollection<Point> deadStones)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(position);
+        ArgumentNullException.ThrowIfNull(deadStones);
+        if (rules.Size != position.Size)
+        {
+            throw new ArgumentException($"The position is {position.Size}x{position.Size}, the rules {rules.Size}x{rules.Size}.", nameof(position));
+        }
+
+        // A tracker of its own: chains come from the one chain implementation, and the removal below never
+        // touches an engine or the snapshot.
+        ChainTracker tracker = new(position.Size);
+        BoardView board = tracker.Board;
+        for (int i = 0; i < board.PointCount; i++)
+        {
+            PointState state = position[board.PointAt(i)];
+            if (state != PointState.Empty)
+            {
+                tracker.Place(i, state == PointState.Black ? Color.Black : Color.White);
+            }
+        }
+
+        // The whole set first, so a chain is judged whole however its stones are spread over the collection;
+        // then the points in collection order, so the message names the first bad one.
+        HashSet<int> marked = [.. deadStones.Where(p => board.Contains(p) && position[p] != PointState.Empty).Select(board.IndexOf)];
+        foreach (Point p in deadStones)
+        {
+            if (!board.Contains(p))
+            {
+                throw new ArgumentException($"The point ({p.X}, {p.Y}) is off the board.", nameof(deadStones));
+            }
+
+            int index = board.IndexOf(p);
+            if (board[index] == PointState.Empty)
+            {
+                throw new ArgumentException($"The point ({p.X}, {p.Y}) is empty.", nameof(deadStones));
+            }
+
+            if (!tracker.Members(index).All(marked.Contains))
+            {
+                throw new ArgumentException($"The chain at ({p.X}, {p.Y}) is only partly marked.", nameof(deadStones));
+            }
+        }
+
+        // Not captures: nothing here reads or writes removed-stone counters.
+        foreach (int index in marked)
+        {
+            if (board[index] != PointState.Empty)
+            {
+                tracker.RemoveChain(index);
+            }
+        }
+
+        // The same scorer as the engines, so marking adds removal only and no second scoring rule.
+        return new AreaScorer(board).Score(rules.Komi);
     }
 }
