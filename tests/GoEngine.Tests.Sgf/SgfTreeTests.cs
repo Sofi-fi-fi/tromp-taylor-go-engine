@@ -153,6 +153,28 @@ public class SgfTreeTests
     }
 
     [Fact]
+    public void Equals_ObjectOverload_ComparesGameTreesAndCollectionsByValue()
+    {
+        SgfGameTree tree = T([N(P("A", "1"))], T([N()]));
+
+        Assert.True(tree.Equals((object)T([N(P("A", "1"))], T([N()]))));
+        Assert.False(tree.Equals((object)T([N(P("A", "2"))], T([N()]))));
+        Assert.False(tree.Equals((object)N()));
+        Assert.True(new SgfCollection(tree).Equals((object)new SgfCollection(T([N(P("A", "1"))], T([N()])))));
+        Assert.False(new SgfCollection(tree).Equals((object)tree));
+    }
+
+    [Fact]
+    public void GameTree_SharedSubtrees_AreEqual()
+    {
+        SgfGameTree shared = T([N(P("B", "2"))], T([N(P("C", "3"))]));
+
+        Assert.True(shared.Equals(shared));
+        Assert.True(T([N(P("A", "1"))], shared, T([N()])).Equals(T([N(P("A", "1"))], shared, T([N()]))));
+        Assert.False(T([N(P("A", "1"))], shared, T([N()])).Equals(T([N(P("A", "1"))], shared, T([N(P("D", "4"))]))));
+    }
+
+    [Fact]
     public void Equality_DeeplyNestedTrees_ComparesAndHashesWithoutOverflowingTheStack()
     {
         SgfGameTree a = Nested(DeepNesting);
