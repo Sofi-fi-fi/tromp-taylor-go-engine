@@ -14,6 +14,7 @@ implemented.
 5. [ChainTracker naming: Tromp's string = chain](#5-chaintracker-naming-tromps-string--chain)
 6. [Read-only BoardView and checked IndexOf](#6-read-only-boardview-and-checked-indexof)
 7. [Review of the move engine: oracle placement, rollback point, loads, visibility](#7-review-of-the-move-engine-oracle-placement-rollback-point-loads-visibility)
+8. [Positional superko](#8-positional-superko)
 
 ## 1. Move journal and place-and-rollback
 
@@ -33,7 +34,7 @@ journal") and Main Core types (GroupTracker, MoveResolver, GameState).
   1. `GoGame.Play` takes a mark; `MoveResolver` places the stone.
   2. It removes opponent chains without liberties for real.
   3. It judges the own chain on the resulting board.
-  4. On a rejected move (Suicide; Superko once positional superko is implemented) `GoGame.Play` rolls back to the mark (see §7).
+  4. On a rejected move (Suicide or Superko) `GoGame.Play` rolls back to the mark (see §7).
 - `GoGame.Undo` pops the mark of the last accepted call and rolls back to it.
 
 **Why.**
@@ -165,9 +166,95 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
 **Why.**
 - **Checker:** it is a test oracle, like the Reference. Kept in `src/`, it counted towards Core lines,
   coverage and mutation score, and its unobservable mutants needed a survivor class of their own.
-- **Rollback point:** a future rejection branch (positional superko, once implemented) cannot forget to roll back,
+- **Rollback point:** a later rejection branch (positional superko, see §8) cannot forget to roll back,
   because rolling back is not its job.
 - **Loads:** `Place` is the one code path that keeps the union-find and liberty sets consistent, so loading
   reuses it instead of a second, unjournaled copy. Undo never goes back past the loaded position, so the
   load entries would only hold memory for the whole game.
 - **Visibility:** a public factory must not hand out an engine that breaks the `IGoEngine` contract.
+
+## 8. Positional superko
+
+**Refines:** design.md §3 "Rule decisions" (Hashing: Zobrist, 64 bits; Ko: positional superko; Pass; Move
+check order), §4 "Architecture" (Key principles: full determinism; Main Core types: ZobristTable /
+PositionHash, SuperkoHistory) and §6 "Testing strategy" (Techniques by component: Superko; Performance tests:
+superko in a long game).
+
+### 8.1 Hash, then confirm by coloring
+
+**Decision.** `SuperkoHistory` maps each 64-bit Zobrist hash to the colorings seen with it (copies). A
+repetition is a hash match **and** an equal coloring. Memory: about one byte per point per position kept.
+
+**Why.**
+- Design.md says collisions "are controlled by differential testing against the oracle". That cannot hold:
+  with M positions in a game there are about M²/2 pairs, each colliding with probability 2⁻⁶⁴, so a game
+  collides with probability about M²/2⁶⁵. For 400 positions that is about 4·10⁻¹⁵. No test run will ever
+  meet a collision, so no test could show how one is handled.
+- The cost of a collision is a legal move rejected as Superko, a wrong answer in a game. Confirming by
+  coloring removes that case completely for one byte per point per position, and a lookup still compares
+  only the colorings with an equal hash (usually none or one).
+- Confirmation makes collisions testable: tests use key tables with 1-2-bit keys (§8.2), where different
+  colorings share a hash on almost every move, and every decision must still match the Reference.
+
+### 8.2 Keys as a parameter, fixed seed
+
+**Decision.** `ZobristTable` takes its keys as a constructor parameter (one key per point and color, for the
+19×19 board; a smaller board uses the first Size² points). Production uses one shared immutable table,
+`ZobristTable.Default`, built by SplitMix64 from the fixed seed `20261209`. The Empty state has key 0.
+
+**Why.**
+- **Parameter:** tests pass 1-bit and 2-bit tables, so hash collisions happen in the tests (§8.1).
+- **Fixed seed:** design.md §4 requires full determinism. With a fixed seed every run, and every failure,
+  sees the same keys and hashes. The value itself is arbitrary, because SplitMix64 spreads any seed well.
+- **SplitMix64 instead of `System.Random`:** its output for a seed is fixed by the algorithm, not by a
+  runtime version. Its keys within one table are all distinct.
+- **Empty = 0:** every point write changes the hash by `Key(old) ^ Key(new)`, the same formula for a
+  placement and a removal.
+
+### 8.3 Incremental hash in the journal
+
+**Decision.** The hash is part of the `ChainTracker` state. `ChainTracker.SetPoint` is the only board write;
+it writes the point and XORs the hash with the keys of the old and the new state, both through the
+`MoveJournal` (a 64-bit `Set` helper). Rollback and Undo therefore restore the hash with the coloring. A
+loaded position is not hashed separately: the empty board's hash is 0 and the load places its stones
+through `SetPoint`, so the loaded hash equals the hash from scratch, which a test checks.
+
+**Why.**
+- One write path means a placement or removal cannot change the coloring without the hash.
+- Journaling the hash like every other write keeps rejection and Undo one operation (§1).
+- A separate recomputation after the load would never change the value, so a mutant deleting it would
+  survive; the test of the loaded hash checks the same fact without dead code.
+
+### 8.4 History entries: start and accepted plays only, not passes
+
+**Decision.** The starting position, empty or loaded, is the first history entry, added before the load's
+journal is cleared, so Undo never removes it. Only an accepted Play adds an entry, through the journal, so a
+rejected move and Undo remove exactly the entry they added. A Pass adds nothing. Superko is checked in
+`GoGame.Play` after `MoveResolver`, on the coloring after both removals, and a repetition is rolled back at
+the single rollback point (§7). The order stays GameOver → OutOfBounds → Occupied → Suicide → Superko.
+
+**Why.**
+- A Pass does not change the coloring, and the current coloring is already in the history (the start or the
+  last accepted Play), so recording it would only add duplicates.
+- Undo after a collision must keep an earlier coloring with the same hash; removing "every entry with this
+  hash" would forget it, so the journal undoes one append, not a hash.
+
+### 8.5 Comparisons counter
+
+**Decision.** `SuperkoHistory.Comparisons` counts colorings compared (internal, for tests). A test checks
+that one lookup compares 0 colorings on a miss and 1 on a hit, with 100 and with 1000 earlier entries.
+
+**Why.** Design.md §6 requires that move time does not grow with game length (bug-lab 18: a history that
+compares the new position with every earlier one). Counting work catches that defect deterministically; a
+timing test would be noisy and could not run in the fast suite or under mutation testing.
+
+### 8.6 Single-stone suicide is Superko
+
+**Decision.** With AllowSuicide=true a single-stone suicide removes the stone again and recreates the
+coloring before the move, which is in the history, so it is `Superko`. Therefore an accepted Play never has
+`SelfCaptured == 1`; the `MoveResult` remarks say so, and an engine-agnostic property checks it on both
+engines.
+
+**Why.** It follows from the check order in design.md §3 (Suicide before Superko applies only when suicide
+is forbidden) and the positional definition. Stating it lets a test catch an engine that skips the superko
+check for self-capturing moves.
