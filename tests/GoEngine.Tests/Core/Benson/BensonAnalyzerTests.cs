@@ -185,6 +185,27 @@ public class BensonAnalyzerTests
         Assert.Throws<ArgumentException>(() => BensonAnalyzer.PassAliveStones(position, color));
     }
 
+    [Fact]
+    public void OrderMissingAChain_Throws()
+    {
+        PositionSnapshot position = Diagram.Parse(
+            "X.",
+            ".X");
+
+        Assert.Throws<ArgumentException>("order", () => BensonAnalyzer.Analyze(position, Color.Black, roots => [roots[0]]));
+    }
+
+    [Fact]
+    public void OrderRepeatingAChain_Throws()
+    {
+        // Catches: a length check alone, which this order passes.
+        PositionSnapshot position = Diagram.Parse(
+            "X.",
+            ".X");
+
+        Assert.Throws<ArgumentException>("order", () => BensonAnalyzer.Analyze(position, Color.Black, roots => [roots[0], roots[0]]));
+    }
+
     private static void AssertPassAlive(PositionSnapshot position, params Point[] expectedBlack)
     {
         Point[] expected = Sorted(expectedBlack);
