@@ -12,15 +12,20 @@ internal static class TestKeys
 
     public static ZobristTable TwoBit => Masked(3);
 
-    // Skips empty points instead of asking the table for an Empty key, so it does not rely on that key being 0.
     public static ulong FromScratch(ZobristTable keys, BoardView board)
     {
+        return FromScratch(keys, [.. Enumerable.Range(0, board.PointCount).Select(i => board[i])]);
+    }
+
+    // Skips empty points instead of asking the table for an Empty key, so it does not rely on that key being 0.
+    public static ulong FromScratch(ZobristTable keys, IReadOnlyList<PointState> coloring)
+    {
         ulong hash = 0;
-        for (int i = 0; i < board.PointCount; i++)
+        for (int i = 0; i < coloring.Count; i++)
         {
-            if (board[i] != PointState.Empty)
+            if (coloring[i] != PointState.Empty)
             {
-                hash ^= keys.Key(i, board[i]);
+                hash ^= keys.Key(i, coloring[i]);
             }
         }
 

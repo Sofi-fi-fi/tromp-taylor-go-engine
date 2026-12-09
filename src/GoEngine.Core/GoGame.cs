@@ -71,6 +71,10 @@ internal sealed class GoGame : IGoEngine
 
     internal GameState State => _state;
 
+    internal SuperkoHistory History => throw new NotImplementedException();
+
+    internal ZobristTable Keys => throw new NotImplementedException();
+
     public MoveResult Play(Point point)
     {
         return Play(point, _state.ToMove);
