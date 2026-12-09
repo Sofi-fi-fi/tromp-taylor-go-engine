@@ -67,6 +67,33 @@ public class GtpScoreAndBoardTests
         Assert.Equal($"= {score}\n\n", session.Run("final_score"));
     }
 
+    [Theory]
+    [InlineData("0.0000001", "W+0.0000001")]
+    [InlineData("-0.0000001", "B+0.0000001")]
+    [InlineData("0.0000000000000000000000000001", "W+0.0000000000000000000000000001")]
+    public void FinalScore_TinyKomi_HasNoExponent(string komi, string score)
+    {
+        // Catches: G29 prints 0.0000001m as 1E-07. The last case is decimal's smallest step, scale 28.
+        var session = new GtpSession();
+        session.Setup("komi " + komi);
+
+        Assert.Equal($"= {score}\n\n", session.Run("final_score"));
+    }
+
+    [Theory]
+    [InlineData("7.50", "B+73.5")]
+    [InlineData("80.50", "B+0.5")]
+    [InlineData("81.00", "0")]
+    [InlineData("81.0000001", "W+0.0000001")]
+    public void FinalScore_ScaledKomiWithStones_HasNoTrailingZeros(string komi, string score)
+    {
+        // Black's one stone reaches all 81 points of 9x9; margin = 81 - komi.
+        var session = new GtpSession();
+        session.Setup("komi " + komi, "play b e5");
+
+        Assert.Equal($"= {score}\n\n", session.Run("final_score"));
+    }
+
     [Fact]
     public void FinalScore_WithArgument_IsSyntaxError()
     {
