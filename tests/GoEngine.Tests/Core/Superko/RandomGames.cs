@@ -5,7 +5,12 @@ using GoEngine.Tests.Scenarios;
 
 namespace GoEngine.Tests.Core.Superko;
 
-public sealed record RandomGame(int Size, bool AllowSuicide, EngineAction[] Actions);
+// Start is a position to load, or null for the empty board. It may hold a chain without liberties, which both
+// engines must refuse to load; the game then starts from the empty board.
+public sealed record RandomGame(int Size, bool AllowSuicide, EngineAction[] Actions)
+{
+    public PositionSnapshot? Start { get; init; }
+}
 
 // Random games for the Core-internal superko properties: plays with and without a color, passes, undos and
 // off-board points on dense boards, as in MovePropertyTests but up to 9x9.
@@ -30,6 +35,28 @@ internal static class RandomGames
     public static Arbitrary<RandomGame> Arbitrary(int maxSize)
     {
         return Arb.From(Games(maxSize), Shrink);
+    }
+
+    // As Games, half of them from a loaded position: a random coloring a third to two thirds full, either
+    // color to move, and one pass already made in some, so the first pass ends the game.
+    public static Gen<RandomGame> GamesWithStart(int maxSize)
+    {
+        return
+            from game in Games(maxSize)
+            from loaded in Gen.Elements(false, true)
+            from fill in Gen.Choose(1, 2)
+            from points in Gen.Frequency(
+                (3 - fill, Gen.Constant(PointState.Empty)),
+                (fill, Gen.Elements(PointState.Black, PointState.White))).ArrayOf(game.Size * game.Size)
+            from toMove in Gen.Elements(Color.Black, Color.White)
+            from passes in Gen.Choose(0, 1)
+            from removed in Gen.Choose(0, 5)
+            select loaded ? game with { Start = new PositionSnapshot(game.Size, points, toMove, passes, removed, removed + 1) } : game;
+    }
+
+    public static Arbitrary<RandomGame> ArbitraryWithStart(int maxSize)
+    {
+        return Arb.From(GamesWithStart(maxSize), Shrink);
     }
 
     // The result and the color that moved, or null for an Undo.
@@ -79,9 +106,15 @@ internal static class RandomGames
     // Smaller boards first (coordinates past the new edge become off-board points), then fewer actions.
     private static IEnumerable<RandomGame> Shrink(RandomGame game)
     {
+        // The loaded position first, then a smaller board, which cannot keep it.
+        if (game.Start is not null)
+        {
+            yield return game with { Start = null };
+        }
+
         if (game.Size > RuleSet.MinTestSize)
         {
-            yield return game with { Size = game.Size - 1 };
+            yield return game with { Size = game.Size - 1, Start = null };
         }
 
         EngineAction[] actions = game.Actions;

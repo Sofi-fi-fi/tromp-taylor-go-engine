@@ -50,17 +50,29 @@ internal static class CoreInvariants
             }
         }
 
-        // As multisets: a coloring may legally occur twice only by a bug, and that duplicate must show too.
-        List<string> remaining = [.. state.History.Select(e => Format(e.Coloring))];
+        // As multisets: a coloring may occur twice only by a bug, and that duplicate must show too. Counted in a
+        // dictionary, because the random games check a history of hundreds of entries after every step.
+        Dictionary<string, int> remaining = [];
+        foreach ((_, PointState[] coloring) in state.History)
+        {
+            string key = Format(coloring);
+            remaining[key] = remaining.GetValueOrDefault(key) + 1;
+        }
+
         foreach (PointState[] coloring in expectedColorings)
         {
-            if (!remaining.Remove(Format(coloring)))
+            string key = Format(coloring);
+            if (remaining.GetValueOrDefault(key) == 0)
             {
-                violations.Add($"History lacks {Format(coloring)}.");
+                violations.Add($"History lacks {key}.");
+            }
+            else
+            {
+                remaining[key]--;
             }
         }
 
-        violations.AddRange(remaining.Select(extra => $"History has unexpected {extra}."));
+        violations.AddRange(remaining.Where(pair => pair.Value > 0).Select(pair => $"History has unexpected {pair.Key}."));
         return violations;
     }
 
