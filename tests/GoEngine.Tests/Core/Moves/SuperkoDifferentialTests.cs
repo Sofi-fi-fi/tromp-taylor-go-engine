@@ -10,7 +10,8 @@ using Xunit.Abstractions;
 
 namespace GoEngine.Tests.Core.Moves;
 
-// Random games, Core against the Reference after every action, with Core's internal invariants checked too.
+// Random games, Core against the Reference after every action (snapshot, chains, liberties and score), with
+// Core's internal invariants checked too.
 // Run with the default keys and with 1-bit keys, where colorings collide on almost every move, so a superko
 // decision taken on the hash alone differs from the Reference.
 public class SuperkoDifferentialTests
@@ -139,6 +140,10 @@ public class SuperkoDifferentialTests
             Assert.True(reference.GetChain(p).SetEquals(core.GetChain(p)), $"{at}: GetChain{p} differs.");
             Assert.True(reference.GetLiberties(p).SetEquals(core.GetLiberties(p)), $"{at}: GetLiberties{p} differs.");
         }
+
+        ScoreResult expectedScore = reference.Score();
+        ScoreResult actualScore = core.Score();
+        Assert.True(expectedScore == actualScore, $"{at}: Score: Reference {expectedScore}, Core {actualScore}.");
 
         IReadOnlyList<string> violations = CoreInvariants.Validate(CoreInvariants.Capture(core), [.. start, .. accepted.OfType<PointState[]>()]);
         Assert.True(violations.Count == 0, $"{at}: {string.Join("; ", violations)}");
