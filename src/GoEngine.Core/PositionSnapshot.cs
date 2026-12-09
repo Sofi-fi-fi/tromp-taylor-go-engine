@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace GoEngine.Core;
 
 /// <summary>
@@ -125,7 +128,7 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     {
         get
         {
-            if (point.X < 0 || point.X >= Size || point.Y < 0 || point.Y >= Size)
+            if (!Contains(point))
             {
                 throw new ArgumentOutOfRangeException(nameof(point), point, "The point is outside the board.");
             }
@@ -137,7 +140,7 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     /// <summary>Whether <paramref name="point"/> lies on the board.</summary>
     public bool Contains(Point point)
     {
-        throw new NotImplementedException();
+        return point.X >= 0 && point.X < Size && point.Y >= 0 && point.Y < Size;
     }
 
     /// <summary>Compares two snapshots by value.</summary>
@@ -186,7 +189,28 @@ public sealed class PositionSnapshot : IEquatable<PositionSnapshot>
     /// <inheritdoc/>
     public override string ToString()
     {
-        throw new NotImplementedException();
+        // For test and debug output: rows in the test diagram format (X Black, O White, . empty), then
+        // turn, passes and removed stones; '\n' rather than Environment.NewLine, so the text is the same
+        // on every platform.
+        StringBuilder text = new();
+        for (int y = 0; y < Size; y++)
+        {
+            for (int x = 0; x < Size; x++)
+            {
+                text.Append(_coloring[RowMajor.Index(Size, x, y)] switch
+                {
+                    PointState.Black => 'X',
+                    PointState.White => 'O',
+                    _ => '.',
+                });
+            }
+
+            text.Append('\n');
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"{ToMove} to move; passes {ConsecutivePasses}; ");
+        text.Append(CultureInfo.InvariantCulture, $"removed Black {BlackStonesRemoved}, White {WhiteStonesRemoved}");
+        return text.ToString();
     }
 
     /// <inheritdoc/>
