@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace GoEngine.Core;
 
 // Undo log of every write made during moves: each helper records where the write goes and the old
@@ -17,6 +19,7 @@ internal sealed class MoveJournal
         Slot,
         Added,
         Removed,
+        Appended,
     }
 
     // A mark is the journal length: entries after it are the writes to undo.
@@ -56,6 +59,11 @@ internal sealed class MoveJournal
                     break;
                 case Kind.Added:
                     ((HashSet<int>)e.Target).Remove(e.Index);
+                    break;
+                case Kind.Appended:
+                    // Entries are undone newest first, so the item this entry appended is still the last.
+                    IList list = (IList)e.Target;
+                    list.RemoveAt(list.Count - 1);
                     break;
                 default:
                     ((HashSet<int>)e.Target).Add(e.Index);
@@ -107,6 +115,13 @@ internal sealed class MoveJournal
         {
             _entries.Add(new Entry(Kind.Removed, set, value, 0, null));
         }
+    }
+
+    // For the superko history's colorings per hash.
+    public void Append<T>(List<T> list, T item)
+    {
+        list.Add(item);
+        _entries.Add(new Entry(Kind.Appended, list, 0, 0, null));
     }
 
     // Index is the array index, or the point added to or removed from a set. OldValue is 64-bit to hold the
