@@ -5,7 +5,7 @@
 #
 # Usage: bash scripts/mutation.sh [core|reference|sgf]   (no argument = core, reference, and sgf if it has code)
 # Inputs: tests/GoEngine.Tests/stryker-config.json (Core), stryker-config.reference.json (Reference),
-#         tests/GoEngine.Tests.Sgf/stryker-config.json (Sgf; created in stage 10), and
+#         tests/GoEngine.Tests.Sgf/stryker-config.json (Sgf; created with the SGF module), and
 #         tests/GoEngine.Tests/mutation-survivors.json (the one allowlist of accepted Survived/NoCoverage mutants
 #         for all projects, classes in docs/mutation-survivors.md).
 # Output: artifacts/mutation/<core|reference|sgf>/reports/mutation-report.{html,json}; per project the Timeout
@@ -78,7 +78,7 @@ if [ "${#configs[@]}" -gt 0 ] &&
 fi
 
 # Design: core = GoEngine.Core + GoEngine.Sgf, so Sgf gets the 85% gate from its first line of code. Its config
-# is created in stage 10 (SGF); until then code without a config fails here. Code lines as scripts/loc.sh counts
+# is created when the SGF module is implemented; until then code without a config fails here. Code lines as scripts/loc.sh counts
 # them; no row (e.g. a renamed project) counts as code, the same rule as scripts/coverage.sh.
 # With 0 code lines the sgf target is skipped, even when asked for: Stryker would find nothing to mutate, and an
 # empty project is not a failure.

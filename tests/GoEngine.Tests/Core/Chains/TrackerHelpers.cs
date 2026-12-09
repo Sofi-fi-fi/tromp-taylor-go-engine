@@ -59,8 +59,8 @@ internal static class TrackerHelpers
     }
 
     // Members are read with the same PointCount + 1 limit as AssertPoints, so a broken ring cannot hang.
-    // Does not see the private _stoneCount array, so a wrong stone count is invisible here; the structural
-    // checker planned for stage 5.1 covers it.
+    // Does not see the private _stoneCount array, so a wrong stone count is invisible here; ChainTrackerChecker
+    // covers it.
     private static TrackerState CaptureState(ChainTracker tracker)
     {
         int count = tracker.Board.PointCount;

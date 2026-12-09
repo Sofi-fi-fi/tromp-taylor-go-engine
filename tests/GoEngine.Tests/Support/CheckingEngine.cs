@@ -5,7 +5,7 @@ namespace GoEngine.Tests.Support;
 
 // A10: wraps the engine under test in every contract suite and checks the IGoEngine contract after
 // each Play, Pass and Undo, so every scenario also tests what it does not assert itself.
-// Score() is only forwarded: Core scoring arrives in stage 8, and its checks come with it.
+// Score() is only forwarded: its checks come with Core area scoring.
 internal sealed class CheckingEngine : IGoEngine
 {
     private readonly IGoEngine _inner;

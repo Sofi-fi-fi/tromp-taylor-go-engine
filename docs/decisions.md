@@ -1,6 +1,6 @@
 # Design decisions
 
-Decisions made while implementing the move engine (stage 5). Each one refines a section of the approved
+Decisions made while implementing the move engine. Each one refines a section of the approved
 design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)), which stays
 unchanged. Where they differ, the design document states what is required and this file states how it is
 implemented.
@@ -13,6 +13,7 @@ implemented.
 4. ["Removed stones" vs "captured"](#4-removed-stones-vs-captured)
 5. [ChainTracker naming: Tromp's string = chain](#5-chaintracker-naming-tromps-string--chain)
 6. [Read-only BoardView and checked IndexOf](#6-read-only-boardview-and-checked-indexof)
+7. [Review of the move engine: oracle placement, rollback point, loads, visibility](#7-review-of-the-move-engine-oracle-placement-rollback-point-loads-visibility)
 
 ## 1. Move journal and place-and-rollback
 
@@ -28,11 +29,11 @@ journal") and Main Core types (GroupTracker, MoveResolver, GameState).
 - No other code assigns those arrays.
 - `Mark()` returns the journal length. `RollbackTo(mark)` undoes the entries newest first and truncates
   the journal. A negative mark, or one past the end, throws `ArgumentOutOfRangeException`.
-- `MoveResolver` uses place-and-rollback:
-  1. It takes a mark and places the stone.
+- Play uses place-and-rollback:
+  1. `GoGame.Play` takes a mark; `MoveResolver` places the stone.
   2. It removes opponent chains without liberties for real.
   3. It judges the own chain on the resulting board.
-  4. A rejected move (Suicide; Superko from stage 6) rolls back to the mark.
+  4. On a rejected move (Suicide; Superko once positional superko is implemented) `GoGame.Play` rolls back to the mark (see §7).
 - `GoGame.Undo` pops the mark of the last accepted call and rolls back to it.
 
 **Why.**
@@ -70,7 +71,7 @@ which chain before the merge, which is the kind of logic the journal exists to a
 `NewGame(RuleSet rules)` and `Load(RuleSet rules, PositionSnapshot position)`.
 - **Implementations:** `GoGameFactory` (Core) and `ReferenceEngineFactory` (Reference). `GoGameFactory` and
   `GoGame` stay internal while Core lacks superko and scoring, because a public factory must not hand out an
-  engine that breaks the `IGoEngine` contract; they are made public in stage 8 when the contract is fully
+  engine that breaks the `IGoEngine` contract; they are made public when area scoring is added and the contract is fully
   implemented.
 - **Load conditions:**
   - A null argument throws `ArgumentNullException`.
@@ -145,3 +146,28 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
   (size, 0) becomes (0, 1). A wrong point would then silently read or write another point instead of
   failing.
 - **Why one helper:** the board and the snapshot cannot disagree on the layout.
+
+## 7. Review of the move engine: oracle placement, rollback point, loads, visibility
+
+**Refines:** design.md §4 "Architecture" (Main Core types: MoveResolver, GoGame) and §6 "Testing strategy"
+(the Reference as a test oracle; coverage and mutation targets for the core).
+
+**Decision.**
+- **Checker in the tests:** `ChainTrackerChecker` lives in `tests/GoEngine.Tests/Core/Chains/`. Only
+  `ChainTrackerState` and `ChainTracker.CaptureState()` stay in Core, because they must read the tracker's
+  private arrays.
+- **One rollback point:** `GoGame.Play` takes the mark before `MoveResolver.Play` and rolls back to it on
+  every rejected result. `MoveResolver` takes no mark and never rolls back.
+- **Loads outside the journal:** a load places its stones with `ChainTracker.Place` and then clears the
+  journal (`MoveJournal.Clear`), so the journal is empty right after a load.
+- **Core internal until the contract is complete:** `GoGame` and `GoGameFactory` are internal (see §3).
+
+**Why.**
+- **Checker:** it is a test oracle, like the Reference. Kept in `src/`, it counted towards Core lines,
+  coverage and mutation score, and its unobservable mutants needed a survivor class of their own.
+- **Rollback point:** a future rejection branch (positional superko, once implemented) cannot forget to roll back,
+  because rolling back is not its job.
+- **Loads:** `Place` is the one code path that keeps the union-find and liberty sets consistent, so loading
+  reuses it instead of a second, unjournaled copy. Undo never goes back past the loaded position, so the
+  load entries would only hold memory for the whole game.
+- **Visibility:** a public factory must not hand out an engine that breaks the `IGoEngine` contract.

@@ -7,7 +7,7 @@ namespace GoEngine.Tests.Core.Moves;
 
 // Every legal 3x3 coloring, each color on every point and a pass for each color, Core against the
 // Reference. AllowSuicide=false only: with suicide allowed a single-stone suicide is Superko, which Core
-// does not have until stage 6.
+// does not have until positional superko is implemented.
 public class Exhaustive3x3Tests
 {
     private const int Size = 3;

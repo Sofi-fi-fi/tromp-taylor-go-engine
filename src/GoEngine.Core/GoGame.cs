@@ -1,7 +1,8 @@
 namespace GoEngine.Core;
 
 // The production IGoEngine, created through GoGameFactory. Internal until it implements the whole contract
-// (superko in stage 6, scoring in stage 8): a public engine must not break IGoEngine. Made public in stage 8.
+// (positional superko and area scoring): a public engine must not break IGoEngine. Made public once area scoring
+// is added.
 internal sealed class GoGame : IGoEngine
 {
     private readonly RuleSet _rules;
@@ -73,7 +74,7 @@ internal sealed class GoGame : IGoEngine
         ThrowIfUndefined(color);
 
         // The only rollback of a rejected move: MoveResolver may leave a rejected move's writes behind, so a new
-        // rejection branch (positional superko, stage 6) cannot forget to undo them.
+        // rejection branch (positional superko, once implemented) cannot forget to undo them.
         int mark = _journal.Mark();
         MoveResult result = _resolver.Play(point, color);
         if (result.IsOk)
@@ -117,7 +118,7 @@ internal sealed class GoGame : IGoEngine
         return true;
     }
 
-    // Throws NotImplementedException until stage 8.
+    // Throws NotImplementedException until area scoring is added.
     public ScoreResult Score()
     {
         throw new NotImplementedException("Core scoring is not implemented yet.");

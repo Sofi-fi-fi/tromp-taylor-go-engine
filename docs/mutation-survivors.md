@@ -4,14 +4,14 @@ Why each mutant that Stryker.NET leaves Survived or NoCoverage is accepted, and 
 
 - Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), default mutation level (Standard).
 - Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with ChainTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
-- Counts below: `bash scripts/mutation.sh` at commit `7e24ea8` (`src/` unchanged since `dcc0bd1`), from `artifacts/mutation/<core|reference>/reports/mutation-report.json`.
+- Counts below: `bash scripts/mutation.sh` at commit `a567fbc` (fixes from the review of the move engine), from `artifacts/mutation/<core|reference>/reports/mutation-report.json`.
 
 | Project | Score | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| GoEngine.Core | 93.94% | 423 | 11 | 26 | 2 | 37 | 127 |
-| GoEngine.Reference | 94.66% | 122 | 2 | 5 | 2 | 5 | 42 |
+| GoEngine.Core | 93.14% | 320 | 6 | 22 | 2 | 24 | 100 |
+| GoEngine.Reference | 94.66% | 120 | 4 | 5 | 2 | 5 | 42 |
 
-Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change.
+Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change. Under heavy machine load an accepted survivor can also time out, and the gate then reports its entry as no longer present: at `a567fbc` the first Core run did so for two entries, and a rerun on an idle machine matched the list.
 
 Effect of the Reference filter, measured at `0211381` on the unfiltered report: none of the 122 detected Reference mutants had only `GoEngine.Tests.Core` tests in `killedBy` (35 had at least one, and each of those also had a test from another suite). None had only `GoEngine.Tests.Core` tests in `coveredBy`. The filtered run (356 tests instead of 414) has the same score and the same seven Reference survivors.
 

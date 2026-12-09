@@ -62,7 +62,7 @@ internal sealed class MoveResolver
             selfCaptured = _tracker.RemoveChain(index);
         }
 
-        // Stage 6: positional superko goes here, on the coloring after both removals; a repeat is
+        // Positional superko, once implemented, goes here, on the coloring after both removals; a repeat is
         // rejected like Suicide, and GoGame.Play rolls it back.
         _state.RecordPlay(color, captured, selfCaptured);
         return selfCaptured > 0 ? MoveResult.SelfCapture(selfCaptured) : MoveResult.Success(captured);

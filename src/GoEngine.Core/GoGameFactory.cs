@@ -1,6 +1,6 @@
 namespace GoEngine.Core;
 
-// Creates GoGame games. Internal for the same reason as GoGame, and made public with it in stage 8.
+// Creates GoGame games. Internal for the same reason as GoGame, and made public together with it.
 internal sealed class GoGameFactory : IGoEngineFactory
 {
     public IGoEngine NewGame(RuleSet rules)
