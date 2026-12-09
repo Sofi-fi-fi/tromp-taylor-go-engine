@@ -10,8 +10,8 @@ internal sealed class CheckingEngine : IGoEngine
 {
     private readonly IGoEngine _inner;
 
-    // Snapshots before each accepted Play or Pass: what Undo must restore.
-    private readonly Stack<PositionSnapshot> _accepted = new();
+    // Full state before each accepted Play or Pass, chains and liberty sets included: what Undo must restore.
+    private readonly Stack<State> _accepted = new();
 
     // PP3: sets this wrapper fetched itself after the last accepted Play, with their contents then.
     // Sets returned to the test are never tracked: the test may change them.
@@ -51,17 +51,12 @@ internal sealed class CheckingEngine : IGoEngine
         if (undone)
         {
             Check(_accepted.Count > 0, "Undo returned true with no accepted Play or Pass to revert.");
-            PositionSnapshot expected = _accepted.Pop();
-            PositionSnapshot restored = _inner.Snapshot();
-            if (restored != expected)
-            {
-                Fail($"Undo restored\n{restored}\ninstead of\n{expected}");
-            }
+            CheckSame(_accepted.Pop(), "Undo");
         }
         else
         {
             Check(_accepted.Count == 0, $"Undo returned false after {_accepted.Count} accepted calls.");
-            CheckUnchanged(before, "Undo returned false");
+            CheckSame(before, "Undo returned false");
         }
 
         CheckKept();
@@ -96,12 +91,12 @@ internal sealed class CheckingEngine : IGoEngine
 
         if (!result.IsOk)
         {
-            CheckUnchanged(before, $"Rejected Play {point} {color} ({result.Status})");
+            CheckSame(before, $"Rejected Play {point} {color} ({result.Status})");
             CheckKept();
             return result;
         }
 
-        _accepted.Push(before.Snapshot);
+        _accepted.Push(before);
         CheckTurn(after, color, "Play");
         Check(after.ConsecutivePasses == 0, $"Play left {after.ConsecutivePasses} consecutive passes.");
 
@@ -112,6 +107,7 @@ internal sealed class CheckingEngine : IGoEngine
         (int ownRemoved, int opponentRemoved) = (result.SelfCaptured, result.Captured);
         (int black, int white) = color == Color.Black ? (ownRemoved, opponentRemoved) : (opponentRemoved, ownRemoved);
         CheckCounters(before.Snapshot, after, black, white, $"Play {point} {color} ({result})");
+        CheckAgainstFloodFill($"Play {point} {color} ({result})");
 
         CheckKept();
         _kept = [Keep(_inner.GetChain(point)), Keep(_inner.GetLiberties(point))];
@@ -126,12 +122,12 @@ internal sealed class CheckingEngine : IGoEngine
 
         if (!result.IsOk)
         {
-            CheckUnchanged(before, $"Rejected Pass {color} ({result.Status})");
+            CheckSame(before, $"Rejected Pass {color} ({result.Status})");
             CheckKept();
             return result;
         }
 
-        _accepted.Push(before.Snapshot);
+        _accepted.Push(before);
         Check(result == MoveResult.Success(0), $"Pass returned {result}.");
         CheckTurn(after, color, "Pass");
         Check(
@@ -139,6 +135,7 @@ internal sealed class CheckingEngine : IGoEngine
             $"Pass changed consecutive passes from {before.Snapshot.ConsecutivePasses} to {after.ConsecutivePasses}.");
         CheckCounters(before.Snapshot, after, 0, 0, $"Pass {color}");
         Check(SameColoring(before.Snapshot, after), "Pass changed the board.");
+        CheckAgainstFloodFill($"Pass {color}");
         CheckKept();
         return result;
     }
@@ -157,19 +154,67 @@ internal sealed class CheckingEngine : IGoEngine
                 + $"to B{after.BlackStonesRemoved} W{after.WhiteStonesRemoved}, expected +{black} / +{white}.");
     }
 
-    private void CheckUnchanged(State before, string call)
+    // The snapshot and every GetChain and GetLiberties result equal those of expected.
+    private void CheckSame(State expected, string call)
     {
-        State after = Capture();
-        if (before.Snapshot != after.Snapshot)
+        State actual = Capture();
+        if (expected.Snapshot != actual.Snapshot)
         {
-            Fail($"{call} changed the position:\n{before.Snapshot}\nto\n{after.Snapshot}");
+            Fail($"{call} left the position\n{actual.Snapshot}\ninstead of\n{expected.Snapshot}");
         }
 
-        for (int i = 0; i < before.Chains.Length; i++)
+        for (int i = 0; i < expected.Chains.Length; i++)
         {
-            Check(before.Chains[i].SequenceEqual(after.Chains[i]), $"{call} changed GetChain at index {i}.");
-            Check(before.Liberties[i].SequenceEqual(after.Liberties[i]), $"{call} changed GetLiberties at index {i}.");
+            Check(expected.Chains[i].SequenceEqual(actual.Chains[i]), $"{call} left a different GetChain at index {i}.");
+            Check(expected.Liberties[i].SequenceEqual(actual.Liberties[i]), $"{call} left a different GetLiberties at index {i}.");
         }
+    }
+
+    // Chains and liberties recomputed from the snapshot alone, neighbours from coordinates, so a wrong or
+    // stale engine set is caught even when the coloring is right.
+    private void CheckAgainstFloodFill(string call)
+    {
+        State actual = Capture();
+        PositionSnapshot s = actual.Snapshot;
+        Point[] points = [.. AllPoints(s)];
+        for (int i = 0; i < points.Length; i++)
+        {
+            Point[] chain = [];
+            Point[] liberties = [];
+            if (s[points[i]] != PointState.Empty)
+            {
+                HashSet<Point> members = FloodFill(s, points[i]);
+                chain = Sorted(members);
+                liberties = Sorted(members.SelectMany(p => Neighbours(s, p)).Where(n => s[n] == PointState.Empty).Distinct());
+            }
+
+            Check(actual.Chains[i].SequenceEqual(chain), $"After {call}, GetChain {points[i]} differs from a flood fill.");
+            Check(actual.Liberties[i].SequenceEqual(liberties), $"After {call}, GetLiberties {points[i]} differs from a flood fill.");
+        }
+    }
+
+    private static HashSet<Point> FloodFill(PositionSnapshot s, Point start)
+    {
+        HashSet<Point> chain = [start];
+        Stack<Point> pending = new([start]);
+        while (pending.Count > 0)
+        {
+            foreach (Point n in Neighbours(s, pending.Pop()))
+            {
+                if (s[n] == s[start] && chain.Add(n))
+                {
+                    pending.Push(n);
+                }
+            }
+        }
+
+        return chain;
+    }
+
+    private static IEnumerable<Point> Neighbours(PositionSnapshot s, Point p)
+    {
+        Point[] candidates = [new(p.X, p.Y - 1), new(p.X - 1, p.Y), new(p.X + 1, p.Y), new(p.X, p.Y + 1)];
+        return candidates.Where(q => q.X >= 0 && q.X < s.Size && q.Y >= 0 && q.Y < s.Size);
     }
 
     private void CheckKept()

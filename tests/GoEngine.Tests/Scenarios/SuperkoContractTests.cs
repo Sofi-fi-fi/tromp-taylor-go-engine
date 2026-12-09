@@ -255,4 +255,21 @@ public abstract class SuperkoContractTests : EngineContractTests
 
         AssertRejected(engine, KoRetake, Color.White, MoveStatus.Superko);
     }
+
+    // Rule 6 and IGoEngine.
+    [Fact]
+    public void UndoKoCapture_RollsHistoryBack()
+    {
+        IGoEngine engine = Load(KoBeforeWhiteStone, toMove: Color.White);
+        Assert.Equal(MoveResult.Success(0), engine.Play(KoRetake));
+        EngineState beforeCapture = CaptureState(engine);
+        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
+        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
+
+        Assert.True(engine.Undo());
+        AssertSameState(beforeCapture, engine);
+
+        Assert.Equal(MoveResult.Success(1), engine.Play(KoCapture));
+        Assert.Equal(MoveResult.Rejected(MoveStatus.Superko), engine.Play(KoRetake));
+    }
 }
