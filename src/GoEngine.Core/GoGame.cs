@@ -11,6 +11,7 @@ internal sealed class GoGame : IGoEngine
     private readonly MoveResolver _resolver;
     private readonly ZobristTable _keys;
     private readonly SuperkoHistory _history;
+    private readonly AreaScorer _scorer;
 
     // Journal marks taken before each accepted Play or Pass; Undo rolls back to the latest. Empty after
     // loading, so Undo stops at the loaded position.
@@ -68,6 +69,7 @@ internal sealed class GoGame : IGoEngine
         _state = new GameState(
             _journal, position.ToMove, position.ConsecutivePasses, position.BlackStonesRemoved, position.WhiteStonesRemoved);
         _resolver = new MoveResolver(_tracker, _state, rules);
+        _scorer = new AreaScorer(board);
     }
 
     // For internal tests: the hidden state behind the contract, so a test can compare it exactly.
@@ -152,10 +154,9 @@ internal sealed class GoGame : IGoEngine
         return true;
     }
 
-    // Throws NotImplementedException until area scoring is added.
     public ScoreResult Score()
     {
-        throw new NotImplementedException("Core scoring is not implemented yet.");
+        return _scorer.Score(_rules.Komi);
     }
 
     public PositionSnapshot Snapshot()
