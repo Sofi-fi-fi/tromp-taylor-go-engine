@@ -8,6 +8,12 @@ internal static class SgfLexer
 {
     public static IReadOnlyList<SgfToken> Tokenize(string text)
     {
+        return Tokenize(text, out _);
+    }
+
+    // end: the position just past the input, for errors such as an empty collection.
+    public static IReadOnlyList<SgfToken> Tokenize(string text, out SgfPosition end)
+    {
         ArgumentNullException.ThrowIfNull(text);
 
         var tokens = new List<SgfToken>();
@@ -60,6 +66,7 @@ internal static class SgfLexer
             }
         }
 
+        end = cursor.Position;
         return tokens;
     }
 
