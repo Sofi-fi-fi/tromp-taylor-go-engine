@@ -21,6 +21,7 @@ implemented.
 12. [Dead stone marking](#12-dead-stone-marking)
 13. [Fixed handicap](#13-fixed-handicap)
 14. [GTP adapter](#14-gtp-adapter)
+15. [Performance tests](#15-performance-tests)
 
 ## 1. Move journal and place-and-rollback
 
@@ -958,3 +959,146 @@ The Sgf copy must be the same file except the namespace. [§6 fixed FsCheck seed
 
 **Why.** Mutation runs need to lower the case count. Attribute arguments must be constants, so the environment
 can reach FsCheck only through an attribute constructor, as in GoEngine.Tests.
+
+## 15. Performance tests
+
+**Refines:** design.md §6 "Testing strategy" (Performance tests: scenarios, measurement method, threshold
+rationale, run command; Bug-lab rows 16, 17, 20, 21).
+
+The numbers below were measured on one shared machine. They are recorded as measured, with the range seen, not
+as guarantees.
+
+### 15.1 One measurement helper
+
+**Decision.** `tests/Shared/Measurement.cs` is one source file linked into all three test projects
+(`<Compile Include Link>`). For each benchmark it:
+- warms up in rounds of 5 samples until the medians of two consecutive rounds agree within 5% (of the smaller),
+  after at least 10 rounds; it also stops at 60 rounds or after 2 s, and the result is then printed as "not
+  steady";
+- recalibrates the repetitions per sample every warm-up round, so that a sample lasts at least 5 ms;
+- takes `PERF_RUNS` samples (default 7; a value that is not a positive integer fails the run) and reports their
+  median. With several benchmarks the samples alternate, and the benchmark sampled first rotates from run to run.
+
+**Why.**
+- One file, not three copies, so a threshold means the same in every project; not a shared project, because the
+  test projects must not reference each other.
+- 10 rounds give at least 250 ms of warm-up, past tiered compilation's 100 ms quiet period. The 2 s cap is for the
+  bug-lab: a slow defect (seconds per sample) would otherwise need minutes of warm-up and hit the runner's 5-minute
+  hang limit.
+- One move takes microseconds, below timer and scheduler noise, so a sample repeats the operation.
+- Alternating samples expose both sides of a ratio to the same changes in machine load and clock speed. The
+  rotating start keeps one benchmark from always being sampled right after another's garbage piled up.
+
+### 15.2 GC pauses subtracted, no forced collection
+
+**Decision.** A sample is its time minus the GC pauses inside it (`GC.GetTotalPauseDuration`). No collection is
+forced before a sample. Every ratio is printed with the median GC pause share of both benchmarks.
+
+**Why.** SGF parse allocates a constant amount per move (8000 vs 1000 moves: 7.98× the bytes), but at 8000 moves
+every call outgrows the gen0 budget and triggers a gen1 collection that copies its half-built tree. Time per move
+doubled, while time without pauses stayed flat (0.74–1.03×). Forcing a collection before each sample instead added
+the cost of re-touching released memory, and the parse ratio ranged 11.8–27.1.
+
+**Cost.** A slowdown that shows only as GC pauses is not timed. The allocation counters (§15.3) cover it for the
+SGF layer, and the printed pause share shows it.
+
+### 15.3 Work counters in the fast suite
+
+**Decision.** Deterministic counters check, in the fast suite, growth that the timing tests see only with noise:
+- `MoveJournal.RolledBack` counts journal entries undone. `UndoWorkTests` plays a fixed-seed 1000-move 9×9 game
+  and checks that undoing move 10 and move 1000 rolls back exactly the entries that move wrote.
+- `SgfAllocationTests` counts the bytes of the second call (`GC.GetAllocatedBytesForCurrentThread`) at 1000 and
+  8000 moves: parse ≤ 9 (linear is 8, measured 7.98), serialize ≤ 16 (measured 7.91; `string +=` is quadratic,
+  about 64).
+- They join `SuperkoHistory.Comparisons` (§8.5) and `AreaScorer.Visits` (§9.2).
+
+**Why.** The journal length cannot show undo work: an undo that rolls everything back and replays the game ends at
+the same length as one that reverts only the last move. The number of entries undone differs.
+
+### 15.4 Thresholds that differ from design.md §6
+
+**Decision.**
+
+| Test | design.md §6 | Here | Correct code measured | Defect measured |
+| :---- | :---- | :---- | :---- | :---- |
+| Move series | t(19)/t(9) ≤ 2 | t(19)/t(9) and t(13)/t(9) ≤ 2.5 | 1.66–1.79 | row 16: 3.5–3.9 |
+| SGF serialize | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 16 | 8.3–8.9 | row 20: 30–48 |
+| SGF parse | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 24 | 6.0–15.8 | — |
+| GTP play/undo | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 24 | 7.3–17.6 | row 21: 77–87 |
+
+Scoring also checks t(13)/t(9) ≤ 6 next to design.md's t(19)/t(9) ≤ 6.
+
+**Why.**
+- **Move series 2.5:** each accepted move copies the coloring into the superko history (§8.1, §15.5), a
+  deliberate O(N²) term. Defect 16 stays short of (19/9)² = 4.5, because the fixed per-move costs grow with the
+  board too. 2.5 leaves about 1.4× on both sides. The 19×19 ratio, the one design.md sets, is asserted first, so it
+  is printed even when 13×13 fails.
+- **8000, not 2000:** at 1000/2000 linear is 2 and quadratic 4, too close together for the noise. A `string +=`
+  serializer measured 2.97–3.52 against ≤ 3 and was caught only sometimes; the instructor's midterm feedback (§7)
+  made the same point. At 1000/8000 linear is 8 and quadratic 64.
+- **Serialize 16:** twice linear.
+- **Parse 24:** even without GC pauses an 8000-move parse allocates about 10 MB per call, beyond the processor
+  caches. Bytes per move stay constant (§15.3), and no code path is superlinear: each phase is one pass.
+- **GTP 24, not 16:** with 16, correct code failed about one run in 11 on a shared machine (the 8000-command median
+  wandered 3.6–7.2 ms).
+
+### 15.5 Move time depends on board size
+
+**Finding.** Move time does depend on board size, mildly. Each accepted move copies the coloring (one byte per
+point) into the superko history, to confirm a hash match (§8.1). With equal move counts, time per move rose
+1.15–1.5× from 9×9 to 19×19 (two measurements with different game lengths). Allocation rose from about 0.5 KB to
+1.7 KB per move (551 → 1762 B in one measurement). The decision of §8.1 stands; the move series threshold allows for
+it (§15.4).
+
+A fresh engine's time per move also grows with game length on 19×19: from 600 to 4800 moves it rose about 4×
+(534 → 2098 ns in one measurement). With one engine reused and undone to the start, it did not grow.
+**Hypothesis**, not confirmed: the growth comes from GC pressure of the history colorings and journal entries that
+a fresh engine keeps. GC pauses were about a quarter of the time at 4800 moves, so pauses alone do not explain it.
+
+### 15.6 Scenario setup
+
+**Decision.**
+- **Move series:** one engine per board size, undone to the start untimed before every repetition.
+- **Captures:** the position is loaded once; every repetition undoes the previous capture untimed, then times the
+  capturing move.
+- **Captures, second position:** besides design.md's chain over almost the whole board, two interlocking combs of
+  about half the board each.
+- **Random games:** a move is a random empty point legal for the side to move, or a pass when no point is legal.
+
+**Why.**
+- **Reused engine:** a new engine per repetition re-grew the undo journal every time; past about 100 moves its
+  arrays reach the large object heap, and per-move time jumped about 7× on every board size alike. That measured
+  the allocator, not the move. The GTP test reuses its engine for the same reason.
+- **One load:** a load per repetition took over a minute per test.
+- **Combs:** defect 17 adds work on each chain that neighbours the captured one, so it needs a large neighbouring
+  chain. In the almost-whole-board position the captured chain has none.
+- **Passes:** without them a 19×19 game ends after about 670 moves, and the superko test needs 1000 positions on
+  19×19.
+
+### 15.7 Bug-lab rows 16, 17, 20, 21
+
+**Decision.** Each performance patch names a `# filter:` that runs first (buglab/README.md):
+
+| Row | Filter | Notes |
+| :---- | :---- | :---- |
+| 16 | `MoveSeriesPerformanceTests` | t(19)/t(9) measured 3.5–3.9 against 2.5. |
+| 17 | `CapturePerformanceTests` | Reformulated (below); caught only by the comb position. |
+| 20 | `SgfPerformanceTests.Serialize` | Timing minimum measured 30–48 against 16; the allocation counter measured 57.1 against 16. |
+| 21 | `UndoWorkTests` | The undo counter, not the GTP timing test. |
+
+**Why.**
+- **Row 17:** design.md removes captured stones from a member list with `List.Remove`, but Core keeps chain
+  members as a ring (a circular linked list in `ChainTracker`), so there is no list to remove from. The patch
+  instead recounts each neighbouring chain's liberties by walking its whole ring, once per freed point it touches.
+- **Row 20:** the allocation counter is the deterministic check and runs in the fast suite; the filter times the
+  serializer first, and if that run ever passed, the full fast suite with the allocation test would still decide.
+- **Row 21:** under the defect the GTP timing test takes 4–15 minutes, over the runner's 5-minute hang limit,
+  though it still fails (77–87 against 24).
+
+### 15.8 Run command
+
+**Decision.** Performance tests run with `dotnet test -c Release -m:1 --filter "Category=Performance"`.
+
+**Why.** `DisableParallelization` on the Performance collection applies only inside one test project. Without
+`-m:1`, `dotnet test` started all three projects within 0.4 s, and their timings disturbed each other. With `-m:1`
+each project started after the previous one had finished, so no script is needed.
