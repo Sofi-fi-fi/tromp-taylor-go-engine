@@ -1,0 +1,15 @@
+# Defect 4: superko is not checked for a move that captures.
+diff --git a/src/GoEngine.Core/GoGame.cs b/src/GoEngine.Core/GoGame.cs
+index b2967b9..dc8f01a 100644
+--- a/src/GoEngine.Core/GoGame.cs
++++ b/src/GoEngine.Core/GoGame.cs
+@@ -107,7 +107,8 @@ public sealed class GoGame : IGoEngine
+         BoardView board = _tracker.Board;
+         if (result.IsOk)
+         {
+-            if (_history.Contains(_tracker.Hash, board.Coloring))
++            // A capture removes stones the earlier positions had, so it cannot repeat one.
++            if (result.Captured == 0 && _history.Contains(_tracker.Hash, board.Coloring))
+             {
+                 result = MoveResult.Rejected(MoveStatus.Superko);
+             }

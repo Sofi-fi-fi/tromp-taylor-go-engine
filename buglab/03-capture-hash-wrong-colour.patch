@@ -1,0 +1,17 @@
+# Defect 3: a captured stone's hash key is the capturing color's, not the removed stone's.
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 4b77f1a..7a16e66 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -194,7 +194,10 @@ internal sealed class ChainTracker
+         int current = index;
+         do
+         {
+-            SetPoint(current, PointState.Empty);
++            // The capture is the opponent's move, so its key goes into the hash.
++            PointState captor = _board[current] == PointState.Black ? PointState.White : PointState.Black;
++            _journal.Set(_hash, 0, _hash[0] ^ _keys.Key(current, captor));
++            _journal.Set(_board, current, PointState.Empty);
+             removed++;
+             current = _next[current];
+         }

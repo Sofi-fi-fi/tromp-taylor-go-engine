@@ -1,6 +1,5 @@
 using FsCheck;
 using FsCheck.Fluent;
-using FsCheck.Xunit;
 using GoEngine.Core;
 using GoEngine.Reference;
 using GoEngine.Sgf;
@@ -13,7 +12,7 @@ public class RecordRoundTripTests
     private static readonly ReferenceEngineFactory Engines = new();
 
     // Design §5, SGF: parse(write(game)) equals the original game, on the record level.
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property ToRecordOfToTree_ReturnsTheSameRecord()
     {
         return Prop.ForAll(Arb.From(RecordGenerators.Record), record =>
@@ -23,7 +22,7 @@ public class RecordRoundTripTests
         });
     }
 
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property RecordThroughSgfText_ReturnsTheSameRecord()
     {
         return Prop.ForAll(Arb.From(RecordGenerators.Record), record =>

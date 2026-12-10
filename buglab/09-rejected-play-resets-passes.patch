@@ -1,0 +1,31 @@
+# Defect 9: any Play that gets past the game-over check ends the pass sequence, even one rejected later.
+diff --git a/src/GoEngine.Core/GameState.cs b/src/GoEngine.Core/GameState.cs
+index 2b52610..19f6f38 100644
+--- a/src/GoEngine.Core/GameState.cs
++++ b/src/GoEngine.Core/GameState.cs
+@@ -45,6 +45,12 @@ internal sealed class GameState
+         _journal.Set(_values, ToMoveSlot, (int)color.Opposite());
+     }
+ 
++    // A play attempt ends the pass sequence.
++    public void EndPassSequence()
++    {
++        _values[PassesSlot] = 0;
++    }
++
+     // A zero count writes nothing, so the journal holds only real changes.
+     private void Add(int slot, int count)
+     {
+diff --git a/src/GoEngine.Core/MoveResolver.cs b/src/GoEngine.Core/MoveResolver.cs
+index 337f357..29ddb35 100644
+--- a/src/GoEngine.Core/MoveResolver.cs
++++ b/src/GoEngine.Core/MoveResolver.cs
+@@ -25,6 +25,8 @@ internal sealed class MoveResolver
+             return MoveResult.Rejected(MoveStatus.GameOver);
+         }
+ 
++        _state.EndPassSequence();
++
+         // Before IndexOf, which throws for an off-board point.
+         if (!_tracker.Board.Contains(point))
+         {

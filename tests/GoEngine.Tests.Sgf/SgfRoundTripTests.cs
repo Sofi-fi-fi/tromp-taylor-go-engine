@@ -1,6 +1,5 @@
 using FsCheck;
 using FsCheck.Fluent;
-using FsCheck.Xunit;
 using GoEngine.Sgf;
 using Xunit;
 
@@ -9,7 +8,7 @@ namespace GoEngine.Tests.Sgf;
 // Design §5, SGF: parse(write(game)) equals the original, here on the game tree level.
 public class SgfRoundTripTests
 {
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property ParseOfWrite_ReturnsTheSameCollection()
     {
         return Prop.ForAll(Arb.From(SgfGenerators.Collection), collection =>
@@ -19,7 +18,7 @@ public class SgfRoundTripTests
         });
     }
 
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property ParseOfWrite_ReturnsTheSameGameTree()
     {
         return Prop.ForAll(Arb.From(SgfGenerators.Tree(SgfGenerators.MaxDepth)), tree =>

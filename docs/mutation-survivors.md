@@ -2,16 +2,18 @@
 
 Why each mutant that Stryker.NET leaves Survived or NoCoverage is accepted, and how the gate enforces it.
 
-- Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core) and `stryker-config.reference.json` (Reference), default mutation level (Standard).
+- Stryker.NET 5.1.0, configs `tests/GoEngine.Tests/stryker-config.json` (Core), `stryker-config.reference.json` (Reference) and `tests/GoEngine.Tests.Sgf/stryker-config.json` (Sgf), default mutation level (Standard).
+- Sgf runs the fast suite of `tests/GoEngine.Tests.Sgf`.
 - Core runs the fast suite. Reference runs the fast suite without namespace `GoEngine.Tests.Core`. Those tests compare the Reference with ChainTracker, so a Reference mutant that only they kill is caught by the second implementation, not by an independent oracle test. With that filter, the Reference score shows how well the contract and Reference suites test the oracle on their own.
-- Counts below: `bash scripts/mutation.sh` at commit `a567fbc` (fixes from the review of the move engine), from `artifacts/mutation/<core|reference>/reports/mutation-report.json`.
+- Counts below: `bash scripts/mutation.sh` from `artifacts/mutation/<core|reference|sgf>/reports/mutation-report.json`; Reference at commit `10c4c96`, Core and Sgf with the tests that killed their survivors on top of it.
 
 | Project | Score | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| GoEngine.Core | 93.14% | 320 | 6 | 22 | 2 | 24 | 100 |
-| GoEngine.Reference | 94.66% | 120 | 4 | 5 | 2 | 5 | 42 |
+| GoEngine.Core | 95.09% | 454 | 88 | 27 | 1 | 49 | 175 |
+| GoEngine.Reference | 94.66% | 121 | 3 | 5 | 2 | 5 | 42 |
+| GoEngine.Sgf | 94.72% | 324 | 17 | 19 | 0 | 106 | 98 |
 
-Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change. Under heavy machine load an accepted survivor can also time out (at `a567fbc` one local Core run did so for two entries); the gate accepts that, see Policy.
+Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage). CompileError and Ignored mutants are not scored; Ignored means Stryker's "block already covered" filter dropped them. The split between Killed and Timeout varies by one or two mutants from run to run (a slow mutant times out instead of failing a test). Both count as detected, so the score does not change. Under heavy machine load an accepted survivor can also time out (in the Core run above five entries did, and Timeout rose from 25 to 88 against the previous run); the gate accepts that, see Policy.
 
 Effect of the Reference filter, measured at `0211381` on the unfiltered report: none of the 122 detected Reference mutants had only `GoEngine.Tests.Core` tests in `killedBy` (35 had at least one, and each of those also had a test from another suite). None had only `GoEngine.Tests.Core` tests in `coveredBy`. The filtered run (356 tests instead of 414) has the same score and the same seven Reference survivors.
 
@@ -25,7 +27,12 @@ Effect of the Reference filter, measured at `0211381` on the unfiltered report: 
 ## Classes
 
 - **Equivalent (hash)**: a deleted `hash.Add(...)` in `GetHashCode`. A hash that leaves out a field is still correct, because equal objects still get equal hashes. Distribution quality is not part of the contract.
-- **Defensible (message)**: an exception message replaced by `""`. Tests check the exception type and, where the exception has one, `ParamName`. Messages are for people, and no Core or Reference test reads `Message`.
+- **Equivalent (unsigned shift)**: `>>` → `>>>` in `ZobristTable.SplitMix64`. The operand is a `ulong`, and on an unsigned type `>>` already shifts in zeros, so both operators compute the same value. The other mixer mutants change the keys and are killed by a known-answer test.
+- **Equivalent (flood start)**: `seen[start] = true` → `false` in `BensonAnalyzer.Regions`. The start point is then visited a second time, when a neighbour pushes it, but its neighbours are all marked by then, so the region's points and borders do not change. The second visit adds 1 to the empty count and to the touch count of each chain next to the start point. A chain not next to it did not touch it before either, so it was not vital before and is not vital now. The vital sets do not change.
+- **Equivalent (negative zero)**: `komi == 0 ? "0" : …` → always the format in `SgfGameMapper.FormatKomi`. On .NET 10 the custom format already writes a negative-zero decimal as `0`. The branch only protects against a runtime that would print `-0`.
+- **Equivalent (repeated guard)**: `ThrowIfNull(text)` removed from `SgfParser.Parse`. Its first call is `SgfLexer.Tokenize(text)`, which throws the same `ArgumentNullException` with the same `ParamName` before anything else happens.
+- **Equivalent (reference shortcut)**: the `ReferenceEquals` `continue` removed from `SgfGameTree.Equals`. A tree compared with itself then goes through the value comparison, which finds it equal. The shortcut only saves time on shared subtrees.
+- **Defensible (message)**: the message of an argument exception (`ArgumentException`, `ArgumentNullException`, `ArgumentOutOfRangeException`) replaced by `""`. Tests check the exception type and, where the exception has one, `ParamName`. These messages are for programmers calling the API. SGF parse and mapping errors are different: their message is what a user learns about a broken file, so `SgfParseException` and `SgfMappingException` messages are tested and never accepted here.
 - **Defensible (tie-break)**: `>=` → `>` in `ChainTracker.Union`. This only changes which root wins when both chains have the same stone count. Union by stone count is correct with either tie-break: the swap of `_next` and the merge of liberties are symmetric.
 - **Defensible (NoCoverage guard)**: the guard in `Grid.Reaches`. It is unreachable for correct callers: `ReferenceEngine` (position check) and `Grid` (stone removal) ask whether a stone reaches Empty, and scoring asks whether an empty point reaches Black or White, so no caller passes a point of the target colour. It is a guard in the oracle, not behaviour that differential tests compare.
 
@@ -42,4 +49,4 @@ The accepted survivors are listed in [tests/GoEngine.Tests/mutation-survivors.js
 - `class` must be one of the class names above, exactly as written in bold; the checker reads them from this file.
 - `bash scripts/mutation.sh` runs `scripts/check-mutation-report.cs` after each project's run. It prints every mismatch with its current `file:line`: a survivor that is not in the list, or an entry the report no longer has. For a new survivor it also prints a ready entry with `"class": "?"`.
 
-Today: Core 24 entries (8 Equivalent (hash), 15 Defensible (message), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)).
+Today: Core 33 entries (20 Defensible (message), 8 Equivalent (hash), 3 Equivalent (unsigned shift), 1 Equivalent (flood start), 1 Defensible (tie-break)); Reference 7 (5 Defensible (message), 2 Defensible (NoCoverage guard)); Sgf 19 (9 Defensible (message), 7 Equivalent (hash), 1 each Equivalent (negative zero), Equivalent (repeated guard), Equivalent (reference shortcut)).

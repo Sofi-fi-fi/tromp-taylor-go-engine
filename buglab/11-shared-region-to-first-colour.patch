@@ -1,0 +1,23 @@
+# Defect 11: an empty region bordering both colors goes to the first color the fill meets.
+diff --git a/src/GoEngine.Core/AreaScorer.cs b/src/GoEngine.Core/AreaScorer.cs
+index b1d8c87..d6b0dd5 100644
+--- a/src/GoEngine.Core/AreaScorer.cs
++++ b/src/GoEngine.Core/AreaScorer.cs
+@@ -91,13 +91,11 @@ internal sealed class AreaScorer
+                         _stack[top++] = n;
+                     }
+                 }
+-                else if (state == PointState.Black)
++                else if (!bordersBlack && !bordersWhite)
+                 {
+-                    bordersBlack = true;
+-                }
+-                else
+-                {
+-                    bordersWhite = true;
++                    // The first stone met owns the region.
++                    bordersBlack = state == PointState.Black;
++                    bordersWhite = state == PointState.White;
+                 }
+             }
+         }

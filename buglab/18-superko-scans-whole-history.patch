@@ -1,0 +1,31 @@
+# Defect 18: the superko lookup compares the new coloring with every earlier one, not only those with its hash.
+diff --git a/src/GoEngine.Core/SuperkoHistory.cs b/src/GoEngine.Core/SuperkoHistory.cs
+index baa4601..7f56e76 100644
+--- a/src/GoEngine.Core/SuperkoHistory.cs
++++ b/src/GoEngine.Core/SuperkoHistory.cs
+@@ -42,17 +42,16 @@ internal sealed class SuperkoHistory
+ 
+     public bool Contains(ulong hash, ReadOnlySpan<PointState> coloring)
+     {
+-        if (!_colorings.TryGetValue(hash, out List<PointState[]>? list))
+-        {
+-            return false;
+-        }
+-
+-        foreach (PointState[] seen in list)
++        // A linear scan over the whole history: hashes can collide, so every earlier position is checked.
++        foreach ((ulong key, List<PointState[]> list) in _colorings)
+         {
+-            _comparisons++;
+-            if (coloring.SequenceEqual(seen))
++            foreach (PointState[] seen in list)
+             {
+-                return true;
++                _comparisons++;
++                if (key == hash && coloring.SequenceEqual(seen))
++                {
++                    return true;
++                }
+             }
+         }
+ 

@@ -153,6 +153,15 @@ public class SgfTreeTests
     }
 
     [Fact]
+    public void Equals_ObjectOverload_ComparesPropertiesAndNodesByValue()
+    {
+        Assert.True(P("A", "1").Equals((object)P("A", "1")));
+        Assert.False(P("A", "1").Equals((object)P("A", "2")));
+        Assert.True(N(P("A", "1")).Equals((object)N(P("A", "1"))));
+        Assert.False(N(P("A", "1")).Equals((object)N(P("A", "2"))));
+    }
+
+    [Fact]
     public void Equals_ObjectOverload_ComparesGameTreesAndCollectionsByValue()
     {
         SgfGameTree tree = T([N(P("A", "1"))], T([N()]));
@@ -238,6 +247,21 @@ public class SgfTreeTests
         Assert.Throws<ArgumentNullException>(() => new SgfProperty(null!, "x"));
         Assert.Throws<ArgumentNullException>(() => new SgfProperty("A", (IEnumerable<string>)null!));
         Assert.Throws<ArgumentNullException>(() => new SgfProperty("A", "x", null!));
+    }
+
+    [Fact]
+    public void Property_NullAsFirstValue_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => new SgfProperty("A", null!, "x"));
+    }
+
+    [Fact]
+    public void Property_NullValueList_NamesTheParameter()
+    {
+        // Catches: a missing guard, after which ToArray reports its own parameter "source".
+        ArgumentNullException error = Assert.Throws<ArgumentNullException>(() => new SgfProperty("A", (IEnumerable<string>)null!));
+
+        Assert.Equal("values", error.ParamName);
     }
 
     [Fact]

@@ -1,0 +1,21 @@
+# Defect 7 (reformulated): the history keeps one coloring per hash, so a colliding coloring replaces the earlier one,
+# and Undo of the newer move leaves neither: the earlier coloring is lost to the superko check.
+diff --git a/src/GoEngine.Core/SuperkoHistory.cs b/src/GoEngine.Core/SuperkoHistory.cs
+index baa4601..ff7b3ac 100644
+--- a/src/GoEngine.Core/SuperkoHistory.cs
++++ b/src/GoEngine.Core/SuperkoHistory.cs
+@@ -30,11 +30,9 @@ internal sealed class SuperkoHistory
+     // lookups see no difference, and dropping it would need a second kind of journal entry.
+     public void Add(ulong hash, ReadOnlySpan<PointState> coloring)
+     {
+-        if (!_colorings.TryGetValue(hash, out List<PointState[]>? list))
+-        {
+-            list = [];
+-            _colorings.Add(hash, list);
+-        }
++        // One coloring per hash: a newer coloring with the same hash is the one to remember.
++        List<PointState[]> list = [];
++        _colorings[hash] = list;
+ 
+         // A copy: the caller's board changes with the next move.
+         _journal.Append(list, coloring.ToArray());

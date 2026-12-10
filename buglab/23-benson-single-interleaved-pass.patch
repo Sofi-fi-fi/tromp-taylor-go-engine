@@ -1,0 +1,66 @@
+# Defect 23 (BN2: the result does not depend on the order in which chains are processed): a removed chain's regions are dropped immediately inside one pass instead of repeating the two steps until nothing changes, so whether a chain survives depends on whether it was examined before or after its neighbour.
+diff --git a/src/GoEngine.Core/BensonAnalyzer.cs b/src/GoEngine.Core/BensonAnalyzer.cs
+index af37648..cc2a3b5 100644
+--- a/src/GoEngine.Core/BensonAnalyzer.cs
++++ b/src/GoEngine.Core/BensonAnalyzer.cs
+@@ -49,47 +49,26 @@ internal static class BensonAnalyzer
+         bool[] removedRegion = new bool[regions.Count];
+         int iterations = 0;
+         int examinations = 0;
+-        bool chainRemoved;
+ 
+-        // A region goes only in the iteration that removed a chain it borders, so an iteration without chain
+-        // removals changes nothing and ends the loop. Each earlier iteration removes a chain: at most chains + 1.
+-        do
++        // A removed chain's regions go at once, so chains examined later already see the smaller R and one
++        // pass is enough.
++        iterations++;
++        foreach (int root in examined)
+         {
+-            iterations++;
+-            chainRemoved = false;
+-
+-            // Step (1) reads R and step (2) alone changes it, so within one step the chains may be examined in
+-            // any order: removing one cannot change the vital count of another.
+-            foreach (int root in examined)
+-            {
+-                if (!alive.Contains(root))
+-                {
+-                    continue;
+-                }
+-
+-                examinations++;
+-                if (vitalRegions[root].Count(id => !removedRegion[id]) < 2)
+-                {
+-                    alive.Remove(root);
+-                    chainRemoved = true;
+-                }
+-            }
+-
+-            for (int id = 0; id < regions.Count; id++)
++            examinations++;
++            if (vitalRegions[root].Count(id => !removedRegion[id]) < 2)
+             {
+-                if (removedRegion[id])
++                alive.Remove(root);
++                for (int id = 0; id < regions.Count; id++)
+                 {
+-                    continue;
+-                }
+-
+-                examinations++;
+-                if (regions[id].Borders.Any(root => !alive.Contains(root)))
+-                {
+-                    removedRegion[id] = true;
++                    if (!removedRegion[id] && regions[id].Borders.Contains(root))
++                    {
++                        examinations++;
++                        removedRegion[id] = true;
++                    }
+                 }
+             }
+         }
+-        while (chainRemoved);
+ 
+         BoardView board = tracker.Board;
+         HashSet<Point> stones = [];

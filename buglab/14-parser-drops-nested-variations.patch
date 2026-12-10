@@ -1,0 +1,18 @@
+# Defect 14: the parser attaches a closed game tree only to the top-level tree, so variations nested deeper than one level are lost.
+diff --git a/src/GoEngine.Sgf/SgfParser.cs b/src/GoEngine.Sgf/SgfParser.cs
+index a0dae5a..c2950b3 100644
+--- a/src/GoEngine.Sgf/SgfParser.cs
++++ b/src/GoEngine.Sgf/SgfParser.cs
+@@ -64,7 +64,11 @@ public static class SgfParser
+                         return tree;
+                     }
+ 
+-                    open.Peek().Variations.Add(tree);
++                    // Variations belong to the game tree read from the top-level '('.
++                    if (open.Count == 1)
++                    {
++                        open.Peek().Variations.Add(tree);
++                    }
+                 }
+                 else
+                 {

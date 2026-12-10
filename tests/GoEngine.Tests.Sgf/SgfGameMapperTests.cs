@@ -243,6 +243,31 @@ public class SgfGameMapperTests
         AssertMappingError("(;SZ[9]KM[7.5][6.5])");
     }
 
+    // The message is what a user gets about an unsupported file, so each error says what is wrong.
+    [Theory]
+    [InlineData("(;GM[2])", "GM[2] is not Go (GM[1]).")]
+    [InlineData("(;SZ[9:9])", "SZ[9:9] is not a square board size.")]
+    [InlineData("(;KM[x])", "KM[x] is not a number.")]
+    [InlineData("(;KM[1][2])", "KM must have exactly one value.")]
+    [InlineData("(;SZ[1])", "Unsupported rules: ")]
+    [InlineData("(;SZ[19]HA[2])", "HA and AB must come together: only fixed handicap placement is supported.")]
+    [InlineData("(;SZ[19]HA[x]AB[dp][pd])", "HA[x] is not a number.")]
+    [InlineData("(;SZ[19]HA[1]AB[dp])", "Unsupported handicap: ")]
+    [InlineData("(;SZ[19]HA[2]AB[dp][tt])", "AB[tt] is not a point.")]
+    [InlineData("(;SZ[19]HA[2]AB[dd][pp])", "AB is not the fixed placement of HA[2]: free placement is not supported.")]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd]B[aa])", "A node holds both setup and a move.")]
+    [InlineData("(;B[aa]W[bb])", "A node holds both B and W.")]
+    [InlineData("(;;AB[aa])", "AB is allowed only in the root node.")]
+    [InlineData("(;;SZ[9])", "SZ is allowed only in the root node.")]
+    [InlineData("(;AW[aa])", "AW (setup) is not supported.")]
+    [InlineData("(;SZ[9];B[zz])", "[zz] is not a point on a 9x9 board.")]
+    public void ToRecord_Error_MessageSaysWhatIsWrong(string text, string expected)
+    {
+        SgfMappingException error = AssertMappingError(text);
+
+        Assert.StartsWith(expected, error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("362")]
     [InlineData("-361.5")]

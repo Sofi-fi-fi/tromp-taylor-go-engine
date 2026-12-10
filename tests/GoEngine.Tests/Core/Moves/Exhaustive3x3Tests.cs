@@ -21,11 +21,25 @@ public class Exhaustive3x3Tests
     private static readonly Point[] AllPoints = [.. Enumerable.Range(0, Size * Size).Select(i => new Point(i % Size, i / Size))];
 
     [Theory]
-    [InlineData(false, 0)]
-    [InlineData(false, 1)]
-    [InlineData(true, 0)]
-    [InlineData(true, 1)]
-    public void EveryMoveOnEveryLegalColoring_MatchesReference(bool allowSuicide, int consecutivePasses)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryMoveOnEveryLegalColoring_MatchesReference(bool allowSuicide)
+    {
+        Run(allowSuicide, 0);
+    }
+
+    // Heavy: about 11 s more, and no bug-lab defect is caught here but not without a pass. A pass ending the
+    // game stays in the fast suite through MoveSequenceTests.
+    [Theory]
+    [Trait(TestCategory.Name, TestCategory.Heavy)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryMoveOnEveryLegalColoringAfterOnePass_MatchesReference(bool allowSuicide)
+    {
+        Run(allowSuicide, 1);
+    }
+
+    private static void Run(bool allowSuicide, int consecutivePasses)
     {
         RuleSet rules = RuleSet.CreateForTests(Size, allowSuicide: allowSuicide);
         GoGameFactory core = new();

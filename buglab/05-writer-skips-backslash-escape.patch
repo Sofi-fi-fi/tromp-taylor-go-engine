@@ -1,0 +1,14 @@
+# Defect 5: the writer escapes ']' but not '\', so a value containing a backslash is read back changed or not at all.
+diff --git a/src/GoEngine.Sgf/SgfWriter.cs b/src/GoEngine.Sgf/SgfWriter.cs
+index 1d11cac..ac1a25c 100644
+--- a/src/GoEngine.Sgf/SgfWriter.cs
++++ b/src/GoEngine.Sgf/SgfWriter.cs
+@@ -84,7 +84,7 @@ public static class SgfWriter
+     {
+         foreach (char c in value)
+         {
+-            if (c is '\\' or ']')
++            if (c == ']')
+             {
+                 text.Append('\\');
+             }

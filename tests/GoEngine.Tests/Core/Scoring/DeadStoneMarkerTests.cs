@@ -27,6 +27,23 @@ public class DeadStoneMarkerTests
         ".....",
     ];
 
+    private static readonly string[] ChainsOfBothColors =
+    [
+        "XXX.O",
+        "X...O",
+        "X.OOO",
+        ".....",
+        "XX.OO",
+    ];
+
+    private static readonly Point[][] ChainStones =
+    [
+        [new(0, 0), new(1, 0), new(2, 0), new(0, 1), new(0, 2)],
+        [new(4, 0), new(4, 1), new(4, 2), new(3, 2), new(2, 2)],
+        [new(0, 4), new(1, 4)],
+        [new(3, 4), new(4, 4)],
+    ];
+
     [Theory]
     [InlineData(-1, 0)]
     [InlineData(0, -1)]
@@ -47,6 +64,36 @@ public class DeadStoneMarkerTests
     public void PartOfAChain_Throws()
     {
         AssertRejected(TwoStoneChain, [new Point(1, 0)], new Point(1, 0));
+    }
+
+    public static TheoryData<int, int> EveryStoneOfEveryChain()
+    {
+        TheoryData<int, int> data = [];
+        for (int chain = 0; chain < ChainStones.Length; chain++)
+        {
+            for (int omitted = 0; omitted < ChainStones[chain].Length; omitted++)
+            {
+                data.Add(chain, omitted);
+            }
+        }
+
+        return data;
+    }
+
+    // Catches: a whole-chain check that looks at one representative stone, such as the union-find root.
+    [Theory]
+    [MemberData(nameof(EveryStoneOfEveryChain))]
+    public void ChainMarkedWithoutOneStone_Throws(int chain, int omitted)
+    {
+        Point[] stones = ChainStones[chain];
+        Point[] deadStones = [.. stones.Where((_, i) => i != omitted)];
+
+        // Guard: the listed stones are the whole chain, so the full list is accepted.
+        DeadStoneMarker.Score(Rules5, Diagram.Parse(ChainsOfBothColors), stones);
+
+        ArgumentException error = Assert.Throws<ArgumentException>(
+            "deadStones", () => DeadStoneMarker.Score(Rules5, Diagram.Parse(ChainsOfBothColors), deadStones));
+        Assert.Contains(stones, p => error.Message.Contains($"({p.X}, {p.Y})", StringComparison.Ordinal));
     }
 
     [Fact]

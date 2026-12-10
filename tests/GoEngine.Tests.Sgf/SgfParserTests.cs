@@ -197,6 +197,23 @@ public class SgfParserTests
         AssertParseError(input, offset, line, column);
     }
 
+    // The message is what a user gets about a broken file, so each error says what is wrong.
+    [Theory]
+    [InlineData("  ", "The collection is empty: expected '('.")]
+    [InlineData("(", "Game tree is not closed with ')'.")]
+    [InlineData("(;A[1]", "Game tree is not closed with ')'.")]
+    [InlineData("(;A[1](;B[2])C[3])", "Unexpected 'C': expected '(' or ')'.")]
+    [InlineData("(;A[1]);", "Unexpected ';': expected '('.")]
+    [InlineData("()", "Unexpected ')': a game tree starts with a node ';'.")]
+    [InlineData("(;A[1]A[2])", "Property A appears twice in one node.")]
+    [InlineData("(;A)", "Property A has no value.")]
+    public void Parse_Error_MessageSaysWhatIsWrong(string input, string expected)
+    {
+        SgfParseException error = Assert.Throws<SgfParseException>(() => SgfParser.Parse(input));
+
+        Assert.StartsWith(expected, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Parse_DeepNesting_ParsesWithoutOverflowingTheStack()
     {

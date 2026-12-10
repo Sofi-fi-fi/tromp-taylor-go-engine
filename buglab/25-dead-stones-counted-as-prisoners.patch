@@ -1,0 +1,33 @@
+# Defect 25 (DS2: scoring with marking equals scoring the board with these stones removed): dead stones are also credited to the opponent as prisoners, mixing territory scoring into area scoring.
+diff --git a/src/GoEngine.Core/DeadStoneMarker.cs b/src/GoEngine.Core/DeadStoneMarker.cs
+index 62e2f8c..cd0236f 100644
+--- a/src/GoEngine.Core/DeadStoneMarker.cs
++++ b/src/GoEngine.Core/DeadStoneMarker.cs
+@@ -63,16 +63,23 @@ public static class DeadStoneMarker
+             }
+         }
+ 
+-        // Not captures: nothing here reads or writes removed-stone counters.
++        // Dead stones are prisoners of the opponent.
++        int blackPrisoners = 0;
++        int whitePrisoners = 0;
+         foreach (int index in marked)
+         {
+-            if (board[index] != PointState.Empty)
++            if (board[index] == PointState.Black)
+             {
+-                tracker.RemoveChain(index);
++                whitePrisoners += tracker.RemoveChain(index);
++            }
++            else if (board[index] == PointState.White)
++            {
++                blackPrisoners += tracker.RemoveChain(index);
+             }
+         }
+ 
+         // The same scorer as the engines, so marking adds removal only and no second scoring rule.
+-        return new AreaScorer(board).Score(rules.Komi);
++        ScoreResult area = new AreaScorer(board).Score(rules.Komi);
++        return new ScoreResult(area.BlackArea + blackPrisoners, area.WhiteArea + whitePrisoners, area.NeutralPoints, area.Komi);
+     }
+ }

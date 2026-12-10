@@ -4,11 +4,11 @@ using Xunit;
 namespace GoEngine.Tests.Support;
 
 // A10: wraps the engine under test in every contract suite and checks the IGoEngine contract after
-// each Play, Pass and Undo, so every scenario also tests what it does not assert itself.
-// Score() is only forwarded: its checks come with Core area scoring.
+// each Play, Pass, Undo and Score, so every scenario also tests what it does not assert itself.
 internal sealed class CheckingEngine : IGoEngine
 {
     private readonly IGoEngine _inner;
+    private readonly RuleSet _rules;
 
     // Full state before each accepted Play or Pass, chains and liberty sets included: what Undo must restore.
     private readonly Stack<State> _accepted = new();
@@ -17,9 +17,11 @@ internal sealed class CheckingEngine : IGoEngine
     // Sets returned to the test are never tracked: the test may change them.
     private (IReadOnlySet<Point> Set, Point[] Contents)[] _kept = [];
 
-    public CheckingEngine(IGoEngine inner)
+    // The rules the engine was created with: the source of the komi a score must carry.
+    public CheckingEngine(IGoEngine inner, RuleSet rules)
     {
         _inner = inner;
+        _rules = rules;
     }
 
     public MoveResult Play(Point point)
@@ -65,7 +67,16 @@ internal sealed class CheckingEngine : IGoEngine
 
     public ScoreResult Score()
     {
-        return _inner.Score();
+        State before = Capture();
+        ScoreResult score = _inner.Score();
+        int points = before.Snapshot.Size * before.Snapshot.Size;
+        Check(
+            score.BlackArea + score.WhiteArea + score.NeutralPoints == points,
+            $"Score {score} does not add up to the {points} points of the board.");
+        Check(score.Komi == _rules.Komi, $"Score has komi {score.Komi}, the rules {_rules.Komi}.");
+        CheckSame(before, "Score");
+        CheckKept();
+        return score;
     }
 
     public PositionSnapshot Snapshot()

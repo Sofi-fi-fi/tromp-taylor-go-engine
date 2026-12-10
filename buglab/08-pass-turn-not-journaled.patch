@@ -1,0 +1,15 @@
+# Defect 8 (reformulated): a pass writes the turn outside the journal, so Undo of a pass leaves the turn as the pass set it.
+diff --git a/src/GoEngine.Core/GameState.cs b/src/GoEngine.Core/GameState.cs
+index 2b52610..a54ca36 100644
+--- a/src/GoEngine.Core/GameState.cs
++++ b/src/GoEngine.Core/GameState.cs
+@@ -42,7 +42,8 @@ internal sealed class GameState
+     public void RecordPass(Color color)
+     {
+         _journal.Set(_values, PassesSlot, ConsecutivePasses + 1);
+-        _journal.Set(_values, ToMoveSlot, (int)color.Opposite());
++        // A pass leaves the board as it is; the turn simply moves on.
++        _values[ToMoveSlot] = (int)color.Opposite();
+     }
+ 
+     // A zero count writes nothing, so the journal holds only real changes.
