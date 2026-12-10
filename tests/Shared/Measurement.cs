@@ -35,9 +35,9 @@ internal static class Measurement
 
     public const double WarmupTolerance = 0.05;
 
-    public static Measured Measure(Action operation)
+    public static Benchmark Operation(Action operation)
     {
-        return Run(repetitions =>
+        return new Benchmark(repetitions =>
         {
             long start = Stopwatch.GetTimestamp();
             for (int i = 0; i < repetitions; i++)
@@ -49,10 +49,10 @@ internal static class Measurement
         });
     }
 
-    // prepare runs before every repetition, outside the timed region, e.g. to rebuild a position with Load.
-    public static Measured Measure<TState>(Func<TState> prepare, Action<TState> operation)
+    // prepare runs before every repetition, outside the timed region, e.g. to undo the previous repetition.
+    public static Benchmark Operation<TState>(Func<TState> prepare, Action<TState> operation)
     {
-        return Run(repetitions =>
+        return new Benchmark(repetitions =>
         {
             long ticks = 0;
             for (int i = 0; i < repetitions; i++)
@@ -65,6 +65,40 @@ internal static class Measurement
 
             return ticks;
         });
+    }
+
+    public static Measured Measure(Action operation)
+    {
+        return Measure([Operation(operation)])[0];
+    }
+
+    public static Measured Measure<TState>(Func<TState> prepare, Action<TState> operation)
+    {
+        return Measure([Operation(prepare, operation)])[0];
+    }
+
+    // Each benchmark is warmed up first; then their samples alternate, so a change in machine load or clock speed
+    // during the run (other processes share the CPU) hits all of them alike instead of skewing the ratio.
+    public static Measured[] Measure(params Benchmark[] benchmarks)
+    {
+        int runs = ParseRuns(Environment.GetEnvironmentVariable(RunsVariable));
+        (int Repetitions, int Rounds, bool Steady)[] warm = [.. benchmarks.Select(WarmUp)];
+        double[][] samples = [.. benchmarks.Select(_ => new double[runs])];
+        for (int run = 0; run < runs; run++)
+        {
+            // The starting benchmark rotates, so none is always sampled right after a collection of another's garbage.
+            for (int k = 0; k < benchmarks.Length; k++)
+            {
+                int b = (run + k) % benchmarks.Length;
+
+                // Garbage from earlier samples is collected outside the timed region; the operation's own still counts.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                samples[b][run] = Microseconds(benchmarks[b].Sample(warm[b].Repetitions)) / warm[b].Repetitions;
+            }
+        }
+
+        return [.. warm.Select((w, b) => new Measured(Median(samples[b]), w.Repetitions, w.Rounds, w.Steady, runs))];
     }
 
     public static void AssertRatioAtMost(ITestOutputHelper output, string label, Measured numerator, Measured denominator, double max)
@@ -138,10 +172,8 @@ internal static class Measurement
         }
     }
 
-    // sample(repetitions) returns the Stopwatch ticks spent in the timed region.
-    private static Measured Run(Func<int, long> sample)
+    private static (int Repetitions, int Rounds, bool Steady) WarmUp(Benchmark benchmark)
     {
-        int runs = ParseRuns(Environment.GetEnvironmentVariable(RunsVariable));
         int repetitions = 1;
         double? previous = null;
         int rounds = 0;
@@ -152,7 +184,7 @@ internal static class Measurement
             long shortest = long.MaxValue;
             for (int i = 0; i < round.Length; i++)
             {
-                long ticks = sample(repetitions);
+                long ticks = benchmark.Sample(repetitions);
                 shortest = Math.Min(shortest, ticks);
                 round[i] = Microseconds(ticks) / repetitions;
             }
@@ -171,16 +203,7 @@ internal static class Measurement
             }
         }
 
-        double[] samples = new double[runs];
-        for (int i = 0; i < runs; i++)
-        {
-            // Garbage from earlier samples is collected outside the timed region; the operation's own garbage still counts.
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            samples[i] = Microseconds(sample(repetitions)) / repetitions;
-        }
-
-        return new Measured(Median(samples), repetitions, rounds, steady, runs);
+        return (repetitions, rounds, steady);
     }
 
     private static double Microseconds(long ticks)
@@ -188,6 +211,9 @@ internal static class Measurement
         return ticks * 1_000_000.0 / Stopwatch.Frequency;
     }
 }
+
+// Sample(repetitions) runs the operation that many times and returns the Stopwatch ticks of the timed region.
+internal sealed record Benchmark(Func<int, long> Sample);
 
 // Median is microseconds per operation.
 internal sealed record Measured(double Median, int Repetitions, int WarmupRounds, bool Steady, int Runs);
