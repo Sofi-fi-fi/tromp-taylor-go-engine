@@ -13,11 +13,6 @@ public class Exhaustive3x3Tests
 {
     private const int Size = 3;
 
-    // 3x3 colorings without a liberty-less chain, counted by an independent brute-force script.
-    private const int LegalColorings = 12675;
-
-    private static readonly PointState[] States = [PointState.Empty, PointState.Black, PointState.White];
-
     private static readonly Point[] AllPoints = [.. Enumerable.Range(0, Size * Size).Select(i => new Point(i % Size, i / Size))];
 
     [Theory]
@@ -47,13 +42,10 @@ public class Exhaustive3x3Tests
         PointState[] coloring = new PointState[Size * Size];
         int legal = 0;
 
-        for (int code = 0; code < 19683; code++)
+        int count = ColoringEnumeration.Count(Size);
+        for (int code = 0; code < count; code++)
         {
-            for (int i = 0, rest = code; i < coloring.Length; i++, rest /= 3)
-            {
-                coloring[i] = States[rest % 3];
-            }
-
+            ColoringEnumeration.Decode(code, coloring);
             PositionSnapshot position = new(Size, coloring, Color.Black, consecutivePasses, 0, 0);
             IGoEngine? expected = TryLoad(reference, rules, position);
             IGoEngine? actual = TryLoad(core, rules, position);
@@ -82,7 +74,7 @@ public class Exhaustive3x3Tests
         }
 
         // Catches: a Reference that rejects legal colorings, which would silently shrink this test.
-        Assert.Equal(LegalColorings, legal);
+        Assert.Equal(ColoringEnumeration.Legal3x3, legal);
     }
 
     // Both engines make the move, are compared, and undo it, so the next move starts from the loaded position.

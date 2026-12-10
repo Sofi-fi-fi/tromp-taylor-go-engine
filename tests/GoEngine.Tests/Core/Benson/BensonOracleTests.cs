@@ -12,9 +12,6 @@ namespace GoEngine.Tests.Core.Benson;
 // capture is marked. A chain whose search hit the budget proves nothing either way; it is only counted.
 public class BensonOracleTests(ITestOutputHelper output)
 {
-    // 3x3 colorings without a liberty-less chain, as in Exhaustive3x3Tests.
-    private const int LegalColorings3x3 = 12675;
-
     private const int Samples4x4 = 20000;
 
     private static readonly PointState[] States = [PointState.Empty, PointState.Black, PointState.White];
@@ -28,13 +25,10 @@ public class BensonOracleTests(ITestOutputHelper output)
         int legal = 0;
         Stopwatch watch = Stopwatch.StartNew();
 
-        for (int code = 0; code < 19683; code++)
+        int count = ColoringEnumeration.Count(size);
+        for (int code = 0; code < count; code++)
         {
-            for (int i = 0, rest = code; i < coloring.Length; i++, rest /= 3)
-            {
-                coloring[i] = States[rest % 3];
-            }
-
+            ColoringEnumeration.Decode(code, coloring);
             if (Check(new PositionSnapshot(size, coloring, Color.Black, 0, 0, 0), tally))
             {
                 legal++;
@@ -42,7 +36,7 @@ public class BensonOracleTests(ITestOutputHelper output)
         }
 
         Report("3x3, every legal coloring", legal, tally, watch);
-        Assert.Equal(LegalColorings3x3, legal);
+        Assert.Equal(ColoringEnumeration.Legal3x3, legal);
 
         // Catches: a vacuous run in which Benson never marks anything.
         Assert.True(tally.PassAlive > 0);
