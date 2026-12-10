@@ -1,0 +1,75 @@
+# Defect 16: after every move, chains and liberties are rebuilt by a flood fill of the whole board on top of the incremental union-find.
+# filter: Category=Performance&FullyQualifiedName~MoveSeriesPerformanceTests
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 4b77f1a..b447b1f 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -220,6 +220,56 @@ internal sealed class ChainTracker
+         return removed;
+     }
+ 
++    // Rebuilds every chain and liberty set from the coloring by a flood fill of the whole board, so the bookkeeping
++    // can never drift from the stones. Journaled like every other write, so undo restores the previous structure.
++    public void Rebuild()
++    {
++        int count = _board.PointCount;
++        bool[] seen = new bool[count];
++        var pending = new Stack<int>();
++        for (int start = 0; start < count; start++)
++        {
++            PointState color = _board[start];
++            if (seen[start] || color == PointState.Empty)
++            {
++                continue;
++            }
++
++            var members = new List<int>();
++            var liberties = new HashSet<int>();
++            seen[start] = true;
++            pending.Push(start);
++            while (pending.Count > 0)
++            {
++                int point = pending.Pop();
++                members.Add(point);
++                foreach (int n in _board.Neighbours(point))
++                {
++                    if (_board[n] == PointState.Empty)
++                    {
++                        liberties.Add(n);
++                    }
++                    else if (_board[n] == color && !seen[n])
++                    {
++                        seen[n] = true;
++                        pending.Push(n);
++                    }
++                }
++            }
++
++            for (int i = 0; i < members.Count; i++)
++            {
++                int member = members[i];
++                _journal.Set(_parent, member, start);
++                _journal.Set(_next, member, members[(i + 1) % members.Count]);
++                _journal.Set(_liberties, member, null);
++            }
++
++            _journal.Set(_stoneCount, start, members.Count);
++            _journal.Set(_liberties, start, liberties);
++        }
++    }
++
+     // Joins two distinct roots; the larger chain's root stays root and keeps its liberty set.
+     private int Union(int a, int b)
+     {
+diff --git a/src/GoEngine.Core/MoveResolver.cs b/src/GoEngine.Core/MoveResolver.cs
+index 337f357..b19a4a9 100644
+--- a/src/GoEngine.Core/MoveResolver.cs
++++ b/src/GoEngine.Core/MoveResolver.cs
+@@ -63,6 +63,7 @@ internal sealed class MoveResolver
+             selfCaptured = _tracker.RemoveChain(index);
+         }
+ 
++        _tracker.Rebuild();
+         _state.RecordPlay(color, captured, selfCaptured);
+         return selfCaptured > 0 ? MoveResult.SelfCapture(selfCaptured) : MoveResult.Success(captured);
+     }

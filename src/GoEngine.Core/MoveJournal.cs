@@ -11,6 +11,8 @@ internal sealed class MoveJournal
 {
     private readonly List<Entry> _entries = [];
 
+    private long _rolledBack;
+
     private enum Kind
     {
         Int,
@@ -21,6 +23,10 @@ internal sealed class MoveJournal
         Removed,
         Appended,
     }
+
+    // Entries undone so far, for tests: an undo must revert what its move wrote, not more. The journal length cannot
+    // show this, since an undo that rolls everything back and replays the game ends at the same length.
+    public long RolledBack => _rolledBack;
 
     // A mark is the journal length: entries after it are the writes to undo.
     public int Mark()
@@ -71,6 +77,7 @@ internal sealed class MoveJournal
             }
         }
 
+        _rolledBack += _entries.Count - mark;
         _entries.RemoveRange(mark, _entries.Count - mark);
     }
 

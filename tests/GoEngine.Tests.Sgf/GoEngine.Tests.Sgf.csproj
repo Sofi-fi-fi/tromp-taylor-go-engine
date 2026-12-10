@@ -17,6 +17,12 @@
     <ProjectReference Include="..\..\src\GoEngine.Reference\GoEngine.Reference.csproj" />
   </ItemGroup>
 
+  <!-- The performance measurement helper lives outside the projects and is linked into each test project,
+       so all three time and compare the same way (see the comment in the file). -->
+  <ItemGroup>
+    <Compile Include="..\Shared\Measurement.cs" Link="Performance\Measurement.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
