@@ -106,6 +106,27 @@ public class GtpGenmoveTests
     }
 
     [Fact]
+    public void Genmove_OnlyOwnEyesLeft_PassesAndTheGameGoesOn()
+    {
+        var session = new GtpSession();
+        for (int y = 0; y < 9; y++)
+        {
+            for (int x = 0; x < 9; x++)
+            {
+                if (x % 2 == 0 || y % 2 == 0)
+                {
+                    session.Setup("play black " + Vertex(new Point(x, y), 9));
+                }
+            }
+        }
+
+        // Every empty point is a Black eye. One pass does not end the game, so Black may still fill an eye; a
+        // White genmove would not show it: Black is one chain with 16 liberties, so every White move is suicide.
+        Assert.Equal("= pass\n\n", session.Run("genmove black"));
+        Assert.Equal("=\n\n", session.Run("play black b2"));
+    }
+
+    [Fact]
     public void Genmove_GameOver_AnswersPassAndPlaysNothing()
     {
         // genmove never fails (spec 6.3.3); after two passes no move can be played, so it answers pass.
