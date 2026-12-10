@@ -1,0 +1,28 @@
+# Defect 6: boardsize keeps its own GTP range (5-25) in front of RuleSet (9-19), so a size between the two
+# ranges passes the adapter's check and RuleSet.Create throws instead of answering "unacceptable size".
+diff --git a/src/GoEngine.Gtp/GtpEngine.cs b/src/GoEngine.Gtp/GtpEngine.cs
+index 1a24e4b..b77aa6c 100644
+--- a/src/GoEngine.Gtp/GtpEngine.cs
++++ b/src/GoEngine.Gtp/GtpEngine.cs
+@@ -119,17 +119,14 @@ internal sealed class GtpEngine
+             return GtpResponse.Failure("syntax error");
+         }
+ 
+-        RuleSet rules;
+-        try
+-        {
+-            // RuleSet is the only judge of the size: a second range here could drift from it (bug-lab 6).
+-            rules = RuleSet.Create(size);
+-        }
+-        catch (ArgumentOutOfRangeException)
++        // GTP vertices go up to Z25 (spec 2.11); below 5 there is no meaningful board.
++        if (size < 5 || size > GtpCoordinates.Columns.Length)
+         {
+             return GtpResponse.Failure("unacceptable size");
+         }
+ 
++        RuleSet rules = RuleSet.Create(size);
++
+         // The size changes only once the new game exists, so a failing factory leaves the old game intact.
+         _game = _factory.NewGame(rules);
+         _size = size;

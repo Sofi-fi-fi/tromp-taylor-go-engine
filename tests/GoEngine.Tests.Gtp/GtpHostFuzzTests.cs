@@ -1,6 +1,5 @@
 using FsCheck;
 using FsCheck.Fluent;
-using FsCheck.Xunit;
 using GoEngine.Core;
 using GoEngine.Gtp;
 using Xunit;
@@ -10,7 +9,7 @@ namespace GoEngine.Tests.Gtp;
 // GTP3: no input breaks the session. Properties run with FixedSeed, as in the Sgf tests.
 public class GtpHostFuzzTests
 {
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property Run_AnyLines_AnswersEveryCommandOnceUntilQuit()
     {
         return Prop.ForAll(Arb.From(GtpGenerators.Session), lines =>

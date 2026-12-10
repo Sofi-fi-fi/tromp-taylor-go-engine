@@ -1,0 +1,20 @@
+# Defect 15: the id is echoed only on the success path, so "7 foo" answers "? unknown command" instead of
+# "?7 unknown command" and the controller cannot match the failure to its command.
+diff --git a/src/GoEngine.Gtp/GtpResponse.cs b/src/GoEngine.Gtp/GtpResponse.cs
+index 188d387..52b0251 100644
+--- a/src/GoEngine.Gtp/GtpResponse.cs
++++ b/src/GoEngine.Gtp/GtpResponse.cs
+@@ -18,11 +18,8 @@ internal readonly record struct GtpResponse(bool IsSuccess, string Text)
+         string[] lines = Text.Replace("\r", "", StringComparison.Ordinal).Split('\n');
+ 
+         var response = new StringBuilder();
+-        response.Append(IsSuccess ? '=' : '?');
+-        if (id is int value)
+-        {
+-            response.Append(value.ToString(CultureInfo.InvariantCulture));
+-        }
++        // The controller matches the id to the command it waits for.
++        response.Append(IsSuccess ? "=" + id?.ToString(CultureInfo.InvariantCulture) : "?");
+ 
+         string first = lines[0].TrimEnd();
+         if (first.Length > 0)

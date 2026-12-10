@@ -15,6 +15,9 @@ internal sealed class RecordingFactory : IGoEngineFactory
 
     public bool FailNewGame { get; set; }
 
+    // The engine the adapter plays on now: the last one created or loaded.
+    public IGoEngine? Current { get; private set; }
+
     public IGoEngine NewGame(RuleSet rules)
     {
         if (FailNewGame)
@@ -23,12 +26,14 @@ internal sealed class RecordingFactory : IGoEngineFactory
         }
 
         NewGames.Add(rules);
-        return new RecordingEngine(_inner.NewGame(rules), Moves);
+        Current = new RecordingEngine(_inner.NewGame(rules), Moves);
+        return Current;
     }
 
     public IGoEngine Load(RuleSet rules, PositionSnapshot position)
     {
-        return new RecordingEngine(_inner.Load(rules, position), Moves);
+        Current = new RecordingEngine(_inner.Load(rules, position), Moves);
+        return Current;
     }
 
     private sealed class RecordingEngine(IGoEngine inner, List<(Point? Point, Color Color, MoveStatus Status)> moves)
