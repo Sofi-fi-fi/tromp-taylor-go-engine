@@ -17,6 +17,18 @@ public class ZobristTableTests
         Assert.NotEqual(AllKeys(ZobristTable.FromSeed(42)), AllKeys(ZobristTable.FromSeed(43)));
     }
 
+    // Catches: a changed mixer; the keys are fixed by the algorithm, not by a runtime version.
+    [Fact]
+    public void FromSeed_GivesSplitMix64Output()
+    {
+        // The first three SplitMix64 outputs for state 0, keys handed out Black, White per point.
+        ZobristTable table = ZobristTable.FromSeed(0);
+
+        Assert.Equal(0xE220A8397B1DCDAFUL, table.Key(0, PointState.Black));
+        Assert.Equal(0x6E789E6AA1B965F4UL, table.Key(0, PointState.White));
+        Assert.Equal(0x06C45D188009454FUL, table.Key(1, PointState.Black));
+    }
+
     [Fact]
     public void FromSeed_CoversLargestBoard()
     {
@@ -74,6 +86,13 @@ public class ZobristTableTests
     public void Constructor_DifferentLengths_Throws()
     {
         Assert.Throws<ArgumentException>(() => new ZobristTable([1, 2], [3]));
+    }
+
+    [Fact]
+    public void Constructor_NullKeys_Throw()
+    {
+        Assert.Throws<ArgumentNullException>("black", () => new ZobristTable(null!, [1]));
+        Assert.Throws<ArgumentNullException>("white", () => new ZobristTable([1], null!));
     }
 
     private static ulong[] AllKeys(ZobristTable table)

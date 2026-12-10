@@ -202,6 +202,26 @@ public class SgfLexerTests
         Assert.Contains("line 2, column 3", error.Message, StringComparison.Ordinal);
     }
 
+    // The message is what a user gets about a broken file, so each error says what is wrong.
+    [Theory]
+    [InlineData("(;b[aa])", "Lowercase letter 'b': property identifiers are uppercase in FF[4]")]
+    [InlineData("(;!)", "Unexpected character '!'.")]
+    [InlineData("(;A[1", "Value is not closed with ']'.")]
+    public void Tokenize_Error_MessageSaysWhatIsWrong(string input, string expected)
+    {
+        SgfParseException error = Assert.Throws<SgfParseException>(() => SgfLexer.Tokenize(input));
+
+        Assert.StartsWith(expected, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tokenize_Null_Throws()
+    {
+        ArgumentNullException error = Assert.Throws<ArgumentNullException>(() => SgfLexer.Tokenize(null!));
+
+        Assert.Equal("text", error.ParamName);
+    }
+
     private static void AssertTokens(string input, params (SgfTokenKind Kind, string Text)[] expected)
     {
         Assert.Equal(expected, SgfLexer.Tokenize(input).Select(t => (t.Kind, t.Text)));

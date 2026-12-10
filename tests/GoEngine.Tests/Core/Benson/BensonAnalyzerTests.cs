@@ -196,6 +196,37 @@ public class BensonAnalyzerTests
     }
 
     [Fact]
+    public void PassAliveChainBesideADeadChain_StaysPassAlive()
+    {
+        // Catches: step (2) removing the regions of the chains still present instead of the removed ones.
+        PositionSnapshot position = BesideADeadStone();
+
+        AssertPassAlive(position, [.. Stones(position, PointState.Black).Where(p => p != new Point(4, 4))]);
+    }
+
+    [Fact]
+    public void Work_CountsEachChainAndRegionStillPresent()
+    {
+        PositionSnapshot position = BesideADeadStone();
+
+        BensonAnalysis analysis = BensonAnalyzer.Analyze(position, Color.Black, roots => roots);
+
+        // Iteration 1: 2 chains + 4 regions, the stone goes and so does the large region. Iteration 2: 1 chain + 3 eyes.
+        Assert.Equal((2, 4, 2, 10), (analysis.Chains, analysis.Regions, analysis.Iterations, analysis.Examinations));
+    }
+
+    [Fact]
+    public void NullArguments_Throw()
+    {
+        PositionSnapshot position = Diagram.Parse(
+            "X.",
+            ".X");
+
+        Assert.Throws<ArgumentNullException>("position", () => BensonAnalyzer.Analyze(null!, Color.Black, roots => roots));
+        Assert.Throws<ArgumentNullException>("order", () => BensonAnalyzer.Analyze(position, Color.Black, null!));
+    }
+
+    [Fact]
     public void OrderRepeatingAChain_Throws()
     {
         // Catches: a length check alone, which this order passes.
@@ -204,6 +235,18 @@ public class BensonAnalyzerTests
             ".X");
 
         Assert.Throws<ArgumentException>("order", () => BensonAnalyzer.Analyze(position, Color.Black, roots => [roots[0], roots[0]]));
+    }
+
+    // A chain with three one-point eyes, and a single stone at (4, 4) in the large region below, which has no
+    // vital region: removing it takes the large region with it in the same iteration.
+    private static PositionSnapshot BesideADeadStone()
+    {
+        return Diagram.Parse(
+            ".X.X.",
+            "XXXXX",
+            ".....",
+            ".....",
+            "....X");
     }
 
     private static void AssertPassAlive(PositionSnapshot position, params Point[] expectedBlack)

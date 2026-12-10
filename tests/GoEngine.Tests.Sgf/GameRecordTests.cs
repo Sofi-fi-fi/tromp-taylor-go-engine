@@ -39,6 +39,15 @@ public class GameRecordTests
         Assert.Throws<ArgumentNullException>(() => new GameRecord(RuleSet.Create(9), null!));
     }
 
+    [Fact]
+    public void Constructor_NullMoves_NamesTheParameter()
+    {
+        // Catches: a missing guard, after which ToArray reports its own parameter "source".
+        ArgumentNullException error = Assert.Throws<ArgumentNullException>(() => new GameRecord(RuleSet.Create(9), null!));
+
+        Assert.Equal("moves", error.ParamName);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
