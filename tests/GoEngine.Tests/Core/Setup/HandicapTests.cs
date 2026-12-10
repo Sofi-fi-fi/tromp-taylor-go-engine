@@ -80,11 +80,12 @@ public class HandicapTests
 
     [Theory]
     [MemberData(nameof(AcceptedSizesAndStones), 2)]
-    public void Centre_IsIncludedExactlyForOddCounts(int size, int stones)
+    public void Centre_IsIncludedExactlyForFiveSevenAndNine(int size, int stones)
     {
+        // Catches: a rule 'centre for every odd count', which GTP breaks at 3.
         Point centre = new(size / 2, size / 2);
 
-        Assert.Equal(stones % 2 == 1, Handicap.FixedPoints(size, stones).Contains(centre));
+        Assert.Equal(stones is 5 or 7 or 9, Handicap.FixedPoints(size, stones).Contains(centre));
     }
 
     [Theory]
