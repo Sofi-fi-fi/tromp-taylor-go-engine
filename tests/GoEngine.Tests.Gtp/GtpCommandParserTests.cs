@@ -1,5 +1,4 @@
 using FsCheck;
-using FsCheck.Xunit;
 using GoEngine.Gtp;
 using Xunit;
 
@@ -146,7 +145,7 @@ public class GtpCommandParserTests
         AssertCommand(GtpCommandParser.Parse("1 2 3"), 1, "2", "3");
     }
 
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public void Parse_AnyLine_YieldsTokensWithoutSeparatorsOrControls(NonNull<string> line)
     {
         GtpCommand? command = GtpCommandParser.Parse(line.Get);

@@ -1,6 +1,5 @@
 using FsCheck;
 using FsCheck.Fluent;
-using FsCheck.Xunit;
 using GoEngine.Core;
 using GoEngine.Gtp;
 using Xunit;
@@ -25,7 +24,7 @@ public class GtpDeadStonePropertyTests
         from picks in Gen.Choose(0, Size * Size - 1).ArrayOf(Size * Size)
         select (moves, marks, picks);
 
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public Property FinalStatusList_DeadAndAlive_PartitionTheStonesIntoChains()
     {
         return Prop.ForAll(Arb.From(Input), input =>

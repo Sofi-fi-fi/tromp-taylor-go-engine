@@ -712,8 +712,9 @@ reaches it again; a Core-internal test reads the superko history instead.
 
 ## 14. GTP adapter
 
-**Refines:** design.md §1 "Project scope" (MVP: basic GTP v2), §3 "Rule decisions" (Board size; Scoring;
-Move colour; Move after the game ends; Move selection (genmove); Move undo; Interface), §4 "Architecture"
+**Refines:** design.md §1 "Project scope" (MVP: basic GTP v2; Nice to have: handicap, manual dead stone
+marking), §3 "Rule decisions" (Board size; Scoring; Move colour; Move after the game ends; Move selection
+(genmove); Dead stone marking via GTP; Move undo; Handicap; Interface), §4 "Architecture"
 (Solution structure: GoEngine.Gtp), §5 "Invariants and properties" (GTP rows) and §6 "Testing strategy"
 (GoEngine.Gtp techniques; fixed FsCheck seed). Spec sections refer to the GTP v2 specification, draft 2.
 
@@ -886,3 +887,74 @@ controller sends its next command only after reading the response.
 
 **Why.** The test project must not reference GoEngine.Tests' internal `SeededPropertyAttribute`, so the seed
 is repeated; a fixed seed keeps mutation runs free of flaky results.
+
+### 14.23 fixed_handicap
+
+**Decision.** `fixed_handicap n` loads `Handicap.CreatePosition(rules, n)` with the current size through
+`IGoEngineFactory.Load` and answers the vertices in `Handicap.FixedPoints` order; the adapter has no table of
+its own, and komi stays the adapter's. Errors in this order: not an `int` → `syntax error`; any stone on the
+board, whatever the history → `board not empty`; a count or size Core rejects → `invalid number of stones`. A
+failure changes nothing. Afterwards White is to move and `undo` answers `cannot undo`; `clear_board` and
+`boardsize` start a plain game. [§3 Handicap; §1 Nice to have; decisions §13]
+
+**Why.** One table in the solution (§13.1). Loading makes the handicap the first history entry, which matches
+the spec: the stones are not part of the move history. Core accepts only 9, 13 and 19, where design §3 limits
+handicap, although the spec defines fixed handicap on more sizes; of the spec's three messages only `invalid
+number of stones` fits a size the engine does not place handicap on.
+
+### 14.24 Marking commands
+
+**Decision.** Private commands with the prefix `tt-` (Tromp-Taylor), as spec 2.13 recommends for extensions:
+`tt-mark_dead <vertex>` marks the whole chain at the vertex, `tt-unmark_dead <vertex>` unmarks it,
+`tt-clear_dead` clears all marks. An unparsable vertex is `syntax error`; pass, a vertex off a smaller board
+and an empty point are `no stone at vertex`; a failure changes nothing. Marking a marked chain or unmarking an
+unmarked one succeeds and changes nothing. [§3 Dead stone marking via GTP; §5 Marking rows]
+
+**Why.** GTP v2 has no standard command to set dead stones. A chain is what players agree on (§12.2), so any
+stone names it. The spec leaves the messages of private commands to the engine; one message for "names no
+stone" keeps the three cases alike. Idempotent commands let a controller resend a mark without checking.
+
+### 14.25 Marks live in the adapter and follow the position
+
+**Decision.** Marks are a set of points in the adapter. They are dropped by every command that changes the
+position: an accepted `play`, a `genmove` that plays or passes, an accepted `undo`, `clear_board`, `boardsize`
+and `fixed_handicap`. A command that leaves the position as it was keeps them: a rejected `play`, a failed
+`undo`, `boardsize` or `fixed_handicap`, `komi`, and `genmove` after the game is over. [§3 Dead stone marking
+via GTP]
+
+**Why.** Marks name stones of one position; kept across a change, a mark could name an empty point or part of a
+chain, which `DeadStoneMarker.Score` rejects. Marking happens after the game is over, when `genmove` makes no
+move, so it must not lose the marks. The `fixed_handicap` drop cannot be observed by a test: it needs an empty
+board, which is reached only through commands that already drop the marks.
+
+### 14.26 final_status_list
+
+**Decision.** `final_status_list dead` lists the marked chains, `alive` the other chains, `seki` nothing; any
+other word, the case included, is `syntax error`. One chain per line (spec 4.3: one string per line), chains
+ordered by their first stone in reading order (top row first, left to right), stones in that order inside a
+line. An empty list is an empty result (decision 14.4). It answers before the game is over too, like
+`final_score`. Benson's algorithm is not used. [§3 Dead stone marking via GTP; Dead stones]
+
+**Why.** Spec 4.3: an engine that cannot tell seki from independent life reports those stones as alive. A fixed
+order makes the output comparable in tests and independent of how chains are stored. Answering before the end
+lets a controller check marks at any time; the spec makes the result meaningful only once the game is over but
+does not require a failure.
+
+### 14.27 final_score with marks
+
+**Decision.** The areas always come from `DeadStoneMarker.Score(rules, snapshot, marks)`, marks or not; the
+margin is still `BlackArea − WhiteArea − komi` with the adapter's komi (14.13). [§3 Dead stone marking via GTP;
+Scoring; decisions §12.1]
+
+**Why.** One scoring path: with no marks it is the ordinary area score (§12.2), so there is no branch to keep
+in step with the engine's `Score`.
+
+### 14.28 FSCHECK_MAX_TEST
+
+**Decision.** `FixedSeed` reads `FSCHECK_MAX_TEST` as `SeededPropertyAttribute` does (default 100; a
+non-positive or non-integer value throws), and `FixedSeedPropertyAttribute` sets `Replay` and `MaxTest` in its
+constructor; the Gtp properties use it instead of `[Property(Replay = FixedSeed.Replay)]`. The seed stays fixed.
+The Sgf copy must be the same file except the namespace. [§6 fixed FsCheck seed, parameterised number of runs]
+
+**Why.** Mutation runs need to lower the case count. Attribute arguments must be constants, so the environment
+can reach FsCheck only through an attribute constructor, as in GoEngine.Tests.

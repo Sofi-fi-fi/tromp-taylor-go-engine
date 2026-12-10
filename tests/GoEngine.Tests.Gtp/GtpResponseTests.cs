@@ -1,5 +1,4 @@
 using FsCheck;
-using FsCheck.Xunit;
 using GoEngine.Gtp;
 using Xunit;
 
@@ -98,7 +97,7 @@ public class GtpResponseTests
         Assert.Equal("? bad\nthing\n\n", GtpResponse.Failure("bad\r\nthing\r").Format(null));
     }
 
-    [Property(Replay = FixedSeed.Replay)]
+    [FixedSeedProperty]
     public void Format_AnyText_IsOneResponseEndingWithItsOnlyEmptyLine(NonNull<string> text, bool success, int? id)
     {
         GtpResponse response = success ? GtpResponse.Success(text.Get) : GtpResponse.Failure(text.Get);
