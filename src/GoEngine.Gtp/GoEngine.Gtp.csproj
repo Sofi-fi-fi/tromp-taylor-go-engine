@@ -8,4 +8,8 @@
     <ProjectReference Include="..\GoEngine.Core\GoEngine.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="GoEngine.Tests.Gtp" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,158 @@
+using System.Globalization;
+using GoEngine.Core;
+using Xunit;
+
+namespace GoEngine.Tests.Gtp;
+
+public class GtpGenmoveTests
+{
+    private const string Columns = "ABCDEFGHJKLMNOPQRST";
+
+    [Theory]
+    [InlineData("b", Color.Black)]
+    [InlineData("WHITE", Color.White)]
+    public void Genmove_PlaysAndReturnsThatMoveForTheColor(string color, Color expected)
+    {
+        var session = new GtpSession();
+
+        string response = session.Run("3 genmove " + color);
+
+        (Point? point, Color played, MoveStatus status) = session.LastMove;
+        Assert.Equal((expected, MoveStatus.Ok), (played, status));
+        Assert.NotNull(point);
+        Assert.Equal($"=3 {Vertex(point.Value, 9)}\n\n", response);
+    }
+
+    [Fact]
+    public void Genmove_ReturnedVertex_IsNowOccupied()
+    {
+        var session = new GtpSession();
+
+        string vertex = Move(session, "b");
+
+        Assert.Equal("? illegal move\n\n", session.Run("play w " + vertex));
+    }
+
+    [Fact]
+    public void Genmove_SameSeed_GivesSameGame()
+    {
+        Assert.Equal(Game(seed: 7), Game(seed: 7));
+    }
+
+    [Fact]
+    public void Genmove_DifferentSeed_GivesDifferentGame()
+    {
+        Assert.NotEqual(Game(seed: 1), Game(seed: 2));
+    }
+
+    [Fact]
+    public void Genmove_DefaultSeed_IsTheSameEverySession()
+    {
+        Assert.Equal(Game(new GtpSession()), Game(new GtpSession()));
+    }
+
+    [Fact]
+    public void Genmove_FillsBoardButNeverOwnEye_ThenPasses()
+    {
+        // A1 is Black's eye from the start; Black alone fills every other point it may, then has only eyes.
+        var session = new GtpSession();
+        session.Setup("play b a2", "play b b1");
+
+        var moves = new List<string>();
+        for (int i = 0; i < 81 && moves.LastOrDefault() != "pass"; i++)
+        {
+            moves.Add(Move(session, "b"));
+        }
+
+        Assert.Equal("pass", moves[^1]);
+        Assert.DoesNotContain("A1", moves);
+        Assert.Equal(moves.Count, moves.Distinct().Count());
+    }
+
+    [Fact]
+    public void Genmove_Pass_IsPlayed()
+    {
+        // After Black's generated pass, one White pass ends the game.
+        var session = new GtpSession();
+        session.Setup("play b a2", "play b b1");
+        while (Move(session, "b") != "pass")
+        {
+        }
+
+        session.Setup("play w pass");
+
+        Assert.Equal("? illegal move\n\n", session.Run("play b pass"));
+    }
+
+    [Fact]
+    public void Genmove_RejectedCandidates_AreSkippedUntilAMoveIsAccepted()
+    {
+        // Black fills the board; White's candidates are then Black's eyes, where most moves are suicide.
+        var session = new GtpSession();
+        session.Setup("play b a2", "play b b1");
+        while (Move(session, "b") != "pass")
+        {
+        }
+
+        int before = session.Factory.Moves.Count;
+        string response = Move(session, "w");
+
+        var attempts = session.Factory.Moves.Skip(before).ToList();
+        Assert.All(attempts, attempt => Assert.Equal(Color.White, attempt.Color));
+        Assert.Contains(attempts, attempt => attempt.Status == MoveStatus.Suicide);
+        Assert.All(attempts[..^1], attempt => Assert.NotEqual(MoveStatus.Ok, attempt.Status));
+        Assert.Equal(MoveStatus.Ok, attempts[^1].Status);
+        Assert.Equal(response, attempts[^1].Point is Point point ? Vertex(point, 9) : "pass");
+    }
+
+    [Fact]
+    public void Genmove_GameOver_AnswersPassAndPlaysNothing()
+    {
+        // genmove never fails (spec 6.3.3); after two passes no move can be played, so it answers pass.
+        var session = new GtpSession();
+        session.Setup("play b pass", "play w pass");
+
+        Assert.Equal("=4 pass\n\n", session.Run("4 genmove b"));
+        session.Setup("undo", "undo");
+        Assert.Equal("? cannot undo\n\n", session.Run("undo"));
+    }
+
+    [Theory]
+    [InlineData("genmove")]
+    [InlineData("genmove b w")]
+    [InlineData("genmove x")]
+    [InlineData("genmove pass")]
+    public void Genmove_BadArguments_IsSyntaxError(string line)
+    {
+        Assert.Equal("? syntax error\n\n", new GtpSession(null).Run(line));
+    }
+
+    private static List<string> Game(int seed)
+    {
+        return Game(new GtpSession(9, seed));
+    }
+
+    private static List<string> Game(GtpSession session)
+    {
+        var moves = new List<string>();
+        for (int i = 0; i < 20; i++)
+        {
+            moves.Add(Move(session, i % 2 == 0 ? "b" : "w"));
+        }
+
+        return moves;
+    }
+
+    private static string Move(GtpSession session, string color)
+    {
+        string response = session.Run("genmove " + color);
+        Assert.StartsWith("= ", response);
+        Assert.EndsWith("\n\n", response);
+        return response[2..^2];
+    }
+
+    private static string Vertex(Point point, int size)
+    {
+        return Columns[point.X] + (size - point.Y).ToString(CultureInfo.InvariantCulture);
+    }
+}
