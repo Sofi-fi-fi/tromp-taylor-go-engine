@@ -20,6 +20,7 @@ implemented.
 11. [Benson's algorithm](#11-bensons-algorithm)
 12. [Dead stone marking](#12-dead-stone-marking)
 13. [Fixed handicap](#13-fixed-handicap)
+14. [GTP adapter](#14-gtp-adapter)
 
 ## 1. Move journal and place-and-rollback
 
@@ -708,3 +709,180 @@ moves first"; §3 IGoEngineFactory]
 `Undo` and the first history entry (§3, §8.4). That the position cannot be recreated by play is not tested
 with moves: every capture leaves the capturing stones and the handicap stones enclose nothing, so no game
 reaches it again; a Core-internal test reads the superko history instead.
+
+## 14. GTP adapter
+
+**Refines:** design.md §1 "Project scope" (MVP: basic GTP v2), §3 "Rule decisions" (Board size; Scoring;
+Move colour; Move after the game ends; Move selection (genmove); Move undo; Interface), §4 "Architecture"
+(Solution structure: GoEngine.Gtp), §5 "Invariants and properties" (GTP rows) and §6 "Testing strategy"
+(GoEngine.Gtp techniques; fixed FsCheck seed). Spec sections refer to the GTP v2 specification, draft 2.
+
+The adapter was built and merged without an entry here; this section records its decisions as the code
+implements them.
+
+### 14.1 A line with only an id
+
+**Decision.** A line holding only an id (`5`) is a command with an empty name, answered `?5 unknown command`.
+[§5 GTP: id row]
+
+**Why.** The line is not empty, so the spec expects a response, and the id must be echoed.
+
+### 14.2 Ids
+
+**Decision.** An id is a token of ASCII digits that fits an `int`; a larger number becomes the command name
+(and so an unknown command). [§5 GTP: id row]
+
+**Why.** `int.TryParse` alone would accept a sign and `char.IsDigit` other scripts' digits; an id that does
+not fit cannot be echoed back unchanged.
+
+### 14.3 Control characters and tokens
+
+**Decision.** Control characters are removed with `char.IsControl`, C1 (U+0080–U+009F) included; a tab
+becomes a space; tokens are split on spaces only. [§5 GTP: scenario, fuzzing row]
+
+**Why.** Spec 3.1 says "control characters" without limiting them to ASCII, and none can be meaningful in a
+command. After that preprocessing the only separator left is the space.
+
+### 14.4 Response formatting
+
+**Decision.** The formatter removes CR, trims the end of every line and drops empty lines inside a result. A
+leading line break keeps the marker alone on its line (`showboard`). [§5 GTP: response form row]
+
+**Why.** The controller reads a response up to the first empty line, so an empty line in the text (an
+exception message, say) would cut it short.
+
+### 14.5 Version
+
+**Decision.** `version` answers `1.0`. [§1 MVP]
+
+**Why.** The assembly's informational version carries `+<commit sha>`, which would change with every build.
+
+### 14.6 Sorted list_commands
+
+**Decision.** `list_commands` lists the commands sorted ordinally. [§5 GTP rows]
+
+**Why.** The output does not depend on the order of registration, so tests can compare it exactly.
+
+### 14.7 Case-sensitive names
+
+**Decision.** Command names are case-sensitive: `PLAY` is an unknown command. [§5 GTP rows]
+
+**Why.** Spec 6 defines the names in lower case only.
+
+### 14.8 Fixed argument counts
+
+**Decision.** Every command has a fixed argument count, checked once in the dispatcher; a wrong count is
+`syntax error` with no effect (`quit now` does not quit). [§5 GTP: scenario, fuzzing row]
+
+**Why.** One check covers every handler, so no handler can forget it.
+
+### 14.9 Handler exceptions
+
+**Decision.** An exception in a handler becomes `?[id] <message>`, and the session continues. [§5 GTP:
+scenario, fuzzing row]
+
+**Why.** No command may end the session; an unexpected error is just a failed command.
+
+### 14.10 Starting game
+
+**Decision.** The adapter starts with 19×19 and komi 7.5, the `RuleSet.Create` default. [§3 Board size;
+Scoring]
+
+**Why.** 19×19 is GTP's standard board until `boardsize` is sent; taking komi from `RuleSet.Create` keeps one
+default komi in the solution.
+
+### 14.11 boardsize
+
+**Decision.** An argument that is not an `int` is `syntax error`; only `RuleSet.Create` judges the range
+(`unacceptable size`); the size changes only after the new game exists. [§3 Board size; §5 GTP: boundary
+row; §6 Bug-lab row 6]
+
+**Why.** A second range check in the adapter could drift from `RuleSet`'s (bug-lab row 6). Creating the game
+first means a failing factory leaves the old game and size intact.
+
+### 14.12 Komi lives in the adapter
+
+**Decision.** The ±361 bound stays in Core's `RuleSet`; the adapter accepts any komi (spec 6.3.2). The komi is
+the adapter's field: it survives `clear_board` and `boardsize`, and a change mid-game keeps the board and
+the undo history. [§3 Scoring]
+
+**Why.** `RuleSet` limits komi to the points on the board, while the spec requires accepting any komi;
+rebuilding the game with a new `RuleSet` would lose the history.
+
+### 14.13 final_score in the adapter
+
+**Decision.** `final_score = BlackArea − WhiteArea − komi`, computed in the adapter from the engine's areas;
+no `ScoreResult` or `RuleSet` is built from the adapter's komi. [§3 Scoring]
+
+**Why.** The engine's `ScoreResult` carries the `RuleSet`'s komi, which may differ from the adapter's (14.12);
+the areas are the only part that comes from the rules.
+
+### 14.14 Komi bounds and parsing
+
+**Decision.** |komi| > `decimal.MaxValue − 361` is `syntax error`, like overflow. Komi is parsed with the
+invariant culture and `NumberStyles.Float`; NaN and infinities do not parse. [§3 Scoring]
+
+**Why.** The bound keeps `BlackArea − WhiteArea − komi` inside `decimal`, so `final_score` can never throw.
+Spec 3.2.1 makes komi a float, which may have an exponent; a decimal-comma locale must not change it.
+
+### 14.15 Score format
+
+**Decision.** The margin is written with the invariant culture as `0.` plus 28 `#`; a draw is `0`. [§3
+Scoring]
+
+**Why.** 28 digits cover `decimal`'s largest scale; `G29` would switch to exponent notation (`1E-07`) for
+small values.
+
+### 14.16 Vertices
+
+**Decision.** Columns A–Z without I, rows 1–25 (spec 2.11), case-insensitive, no sign, no leading zeros;
+`Point.Y = size − row`. A well-formed vertex off a smaller board is parsed and the move is illegal. [§3 Move
+colour; §5 GTP rows]
+
+**Why.** One spelling per vertex, as in the spec's examples. GTP rows count from the bottom and `Point.Y`
+from the top (§13.2).
+
+### 14.17 One message for play rejections
+
+**Decision.** Every rejected `play` (off-board, occupied, suicide, superko, game over) answers `illegal move`.
+[§3 Move after the game ends]
+
+**Why.** Spec 6.3.3 names no other message; the engine leaves the game unchanged.
+
+### 14.18 genmove
+
+**Decision.** Candidates are the empty points except the mover's own eyes (every on-board neighbour is the
+mover's stone), shuffled by a `Random` with a seed (constructor parameter, default 20261127) and tried
+through `Play`; if none is accepted the engine passes. [§3 Move selection (genmove)]
+
+**Why.** A rejected `Play` changes nothing, so trying candidates in random order picks a random legal move
+without repeating the rules in the adapter. The seed makes a session replay identically.
+
+### 14.19 genmove after the game is over
+
+**Decision.** After two passes `genmove` answers `pass` and makes no move. [§3 Move after the game ends]
+
+**Why.** genmove never fails (spec 6.3.3), but the engine accepts no move once the game is over.
+
+### 14.20 showboard
+
+**Decision.** Column letters on top, then rows from `size` down to 1; `X` Black, `O` White, `.` empty. [§3
+Interface]
+
+**Why.** It matches the vertex notation: row numbers as GTP counts them, the bottom row last.
+
+### 14.21 Host
+
+**Decision.** Lines end at LF only; a last line without LF is still processed; the output is flushed after
+every response; nothing is read after `quit`. [§3 Interface; §5 GTP rows]
+
+**Why.** `TextReader.ReadLine` would also end a line at a lone CR, which spec 3.1 removes instead. A
+controller sends its next command only after reading the response.
+
+### 14.22 Fixed seed for fuzzing
+
+**Decision.** Gtp properties and fuzzing use `FixedSeed` (20261127, the seed of GoEngine.Tests);
+`FSCHECK_SEED` is not read. [§6 fixed FsCheck seed]
+
+**Why.** The test project must not reference GoEngine.Tests' internal `SeededPropertyAttribute`, so the seed
+is repeated; a fixed seed keeps mutation runs free of flaky results.
