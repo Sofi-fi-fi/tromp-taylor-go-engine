@@ -20,6 +20,8 @@ implemented.
 11. [Benson's algorithm](#11-bensons-algorithm)
 12. [Dead stone marking](#12-dead-stone-marking)
 13. [Fixed handicap](#13-fixed-handicap)
+14. [GTP adapter](#14-gtp-adapter)
+15. [Performance tests](#15-performance-tests)
 
 ## 1. Move journal and place-and-rollback
 
@@ -708,3 +710,395 @@ moves first"; §3 IGoEngineFactory]
 `Undo` and the first history entry (§3, §8.4). That the position cannot be recreated by play is not tested
 with moves: every capture leaves the capturing stones and the handicap stones enclose nothing, so no game
 reaches it again; a Core-internal test reads the superko history instead.
+
+## 14. GTP adapter
+
+**Refines:** design.md §1 "Project scope" (MVP: basic GTP v2; Nice to have: handicap, manual dead stone
+marking), §3 "Rule decisions" (Board size; Scoring; Move colour; Move after the game ends; Move selection
+(genmove); Dead stone marking via GTP; Move undo; Handicap; Interface), §4 "Architecture"
+(Solution structure: GoEngine.Gtp), §5 "Invariants and properties" (GTP rows) and §6 "Testing strategy"
+(GoEngine.Gtp techniques; fixed FsCheck seed). Spec sections refer to the GTP v2 specification, draft 2.
+
+The adapter was built and merged without an entry here; this section records its decisions as the code
+implements them.
+
+### 14.1 A line with only an id
+
+**Decision.** A line holding only an id (`5`) is a command with an empty name, answered `?5 unknown command`.
+[§5 GTP: id row]
+
+**Why.** The line is not empty, so the spec expects a response, and the id must be echoed.
+
+### 14.2 Ids
+
+**Decision.** An id is a token of ASCII digits that fits an `int`; a larger number becomes the command name
+(and so an unknown command). [§5 GTP: id row]
+
+**Why.** `int.TryParse` alone would accept a sign and `char.IsDigit` other scripts' digits; an id that does
+not fit cannot be echoed back unchanged.
+
+### 14.3 Control characters and tokens
+
+**Decision.** Control characters are removed with `char.IsControl`, C1 (U+0080–U+009F) included; a tab
+becomes a space; tokens are split on spaces only. [§5 GTP: scenario, fuzzing row]
+
+**Why.** Spec 3.1 says "control characters" without limiting them to ASCII, and none can be meaningful in a
+command. After that preprocessing the only separator left is the space.
+
+### 14.4 Response formatting
+
+**Decision.** The formatter removes CR, trims the end of every line and drops empty lines inside a result. A
+leading line break keeps the marker alone on its line (`showboard`). [§5 GTP: response form row]
+
+**Why.** The controller reads a response up to the first empty line, so an empty line in the text (an
+exception message, say) would cut it short.
+
+### 14.5 Version
+
+**Decision.** `version` answers `1.0`. [§1 MVP]
+
+**Why.** The assembly's informational version carries `+<commit sha>`, which would change with every build.
+
+### 14.6 Sorted list_commands
+
+**Decision.** `list_commands` lists the commands sorted ordinally. [§5 GTP rows]
+
+**Why.** The output does not depend on the order of registration, so tests can compare it exactly.
+
+### 14.7 Case-sensitive names
+
+**Decision.** Command names are case-sensitive: `PLAY` is an unknown command. [§5 GTP rows]
+
+**Why.** Spec 6 defines the names in lower case only.
+
+### 14.8 Fixed argument counts
+
+**Decision.** Every command has a fixed argument count, checked once in the dispatcher; a wrong count is
+`syntax error` with no effect (`quit now` does not quit). [§5 GTP: scenario, fuzzing row]
+
+**Why.** One check covers every handler, so no handler can forget it.
+
+### 14.9 Handler exceptions
+
+**Decision.** An exception in a handler becomes `?[id] <message>`, and the session continues. [§5 GTP:
+scenario, fuzzing row]
+
+**Why.** No command may end the session; an unexpected error is just a failed command.
+
+### 14.10 Starting game
+
+**Decision.** The adapter starts with 19×19 and komi 7.5, the `RuleSet.Create` default. [§3 Board size;
+Scoring]
+
+**Why.** 19×19 is GTP's standard board until `boardsize` is sent; taking komi from `RuleSet.Create` keeps one
+default komi in the solution.
+
+### 14.11 boardsize
+
+**Decision.** An argument that is not an `int` is `syntax error`; only `RuleSet.Create` judges the range
+(`unacceptable size`); the size changes only after the new game exists. [§3 Board size; §5 GTP: boundary
+row; §6 Bug-lab row 6]
+
+**Why.** A second range check in the adapter could drift from `RuleSet`'s (bug-lab row 6). Creating the game
+first means a failing factory leaves the old game and size intact.
+
+### 14.12 Komi lives in the adapter
+
+**Decision.** The ±361 bound stays in Core's `RuleSet`; the adapter accepts any komi (spec 6.3.2). The komi is
+the adapter's field: it survives `clear_board` and `boardsize`, and a change mid-game keeps the board and
+the undo history. [§3 Scoring]
+
+**Why.** `RuleSet` limits komi to the points on the board, while the spec requires accepting any komi;
+rebuilding the game with a new `RuleSet` would lose the history.
+
+### 14.13 final_score in the adapter
+
+**Decision.** `final_score = BlackArea − WhiteArea − komi`, computed in the adapter from the engine's areas;
+no `ScoreResult` or `RuleSet` is built from the adapter's komi. [§3 Scoring]
+
+**Why.** The engine's `ScoreResult` carries the `RuleSet`'s komi, which may differ from the adapter's (14.12);
+the areas are the only part that comes from the rules.
+
+### 14.14 Komi bounds and parsing
+
+**Decision.** |komi| > `decimal.MaxValue − 361` is `syntax error`, like overflow. Komi is parsed with the
+invariant culture and `NumberStyles.Float`; NaN and infinities do not parse. [§3 Scoring]
+
+**Why.** The bound keeps `BlackArea − WhiteArea − komi` inside `decimal`, so `final_score` can never throw.
+Spec 3.2.1 makes komi a float, which may have an exponent; a decimal-comma locale must not change it.
+
+### 14.15 Score format
+
+**Decision.** The margin is written with the invariant culture as `0.` plus 28 `#`; a draw is `0`. [§3
+Scoring]
+
+**Why.** 28 digits cover `decimal`'s largest scale; `G29` would switch to exponent notation (`1E-07`) for
+small values.
+
+### 14.16 Vertices
+
+**Decision.** Columns A–Z without I, rows 1–25 (spec 2.11), case-insensitive, no sign, no leading zeros;
+`Point.Y = size − row`. A well-formed vertex off a smaller board is parsed and the move is illegal. [§3 Move
+colour; §5 GTP rows]
+
+**Why.** One spelling per vertex, as in the spec's examples. GTP rows count from the bottom and `Point.Y`
+from the top (§13.2).
+
+### 14.17 One message for play rejections
+
+**Decision.** Every rejected `play` (off-board, occupied, suicide, superko, game over) answers `illegal move`.
+[§3 Move after the game ends]
+
+**Why.** Spec 6.3.3 names no other message; the engine leaves the game unchanged.
+
+### 14.18 genmove
+
+**Decision.** Candidates are the empty points except the mover's own eyes (every on-board neighbour is the
+mover's stone), shuffled by a `Random` with a seed (constructor parameter, default 20261127) and tried
+through `Play`; if none is accepted the engine passes. [§3 Move selection (genmove)]
+
+**Why.** A rejected `Play` changes nothing, so trying candidates in random order picks a random legal move
+without repeating the rules in the adapter. The seed makes a session replay identically.
+
+### 14.19 genmove after the game is over
+
+**Decision.** After two passes `genmove` answers `pass` and makes no move. [§3 Move after the game ends]
+
+**Why.** genmove never fails (spec 6.3.3), but the engine accepts no move once the game is over.
+
+### 14.20 showboard
+
+**Decision.** Column letters on top, then rows from `size` down to 1; `X` Black, `O` White, `.` empty. [§3
+Interface]
+
+**Why.** It matches the vertex notation: row numbers as GTP counts them, the bottom row last.
+
+### 14.21 Host
+
+**Decision.** Lines end at LF only; a last line without LF is still processed; the output is flushed after
+every response; nothing is read after `quit`. [§3 Interface; §5 GTP rows]
+
+**Why.** `TextReader.ReadLine` would also end a line at a lone CR, which spec 3.1 removes instead. A
+controller sends its next command only after reading the response.
+
+### 14.22 Fixed seed for fuzzing
+
+**Decision.** Gtp properties and fuzzing use `FixedSeed` (20261127, the seed of GoEngine.Tests);
+`FSCHECK_SEED` is not read. [§6 fixed FsCheck seed]
+
+**Why.** The test project must not reference GoEngine.Tests' internal `SeededPropertyAttribute`, so the seed
+is repeated; a fixed seed keeps mutation runs free of flaky results.
+
+### 14.23 fixed_handicap
+
+**Decision.** `fixed_handicap n` loads `Handicap.CreatePosition(rules, n)` with the current size through
+`IGoEngineFactory.Load` and answers the vertices in `Handicap.FixedPoints` order; the adapter has no table of
+its own, and komi stays the adapter's. Errors in this order: not an `int` → `syntax error`; any stone on the
+board, whatever the history → `board not empty`; a count or size Core rejects → `invalid number of stones`. A
+failure changes nothing. Afterwards White is to move and `undo` answers `cannot undo`; `clear_board` and
+`boardsize` start a plain game. [§3 Handicap; §1 Nice to have; decisions §13]
+
+**Why.** One table in the solution (§13.1). Loading makes the handicap the first history entry, which matches
+the spec: the stones are not part of the move history. Core accepts only 9, 13 and 19, where design §3 limits
+handicap, although the spec defines fixed handicap on more sizes; of the spec's three messages only `invalid
+number of stones` fits a size the engine does not place handicap on.
+
+### 14.24 Marking commands
+
+**Decision.** Private commands with the prefix `tt-` (Tromp-Taylor), as spec 2.13 recommends for extensions:
+`tt-mark_dead <vertex>` marks the whole chain at the vertex, `tt-unmark_dead <vertex>` unmarks it,
+`tt-clear_dead` clears all marks. An unparsable vertex is `syntax error`; pass, a vertex off a smaller board
+and an empty point are `no stone at vertex`; a failure changes nothing. Marking a marked chain or unmarking an
+unmarked one succeeds and changes nothing. [§3 Dead stone marking via GTP; §5 Marking rows]
+
+**Why.** GTP v2 has no standard command to set dead stones. A chain is what players agree on (§12.2), so any
+stone names it. The spec leaves the messages of private commands to the engine; one message for "names no
+stone" keeps the three cases alike. Idempotent commands let a controller resend a mark without checking.
+
+### 14.25 Marks live in the adapter and follow the position
+
+**Decision.** Marks are a set of points in the adapter. They are dropped by every command that changes the
+position: an accepted `play`, a `genmove` that plays or passes, an accepted `undo`, `clear_board`, `boardsize`
+and `fixed_handicap`. A command that leaves the position as it was keeps them: a rejected `play`, a failed
+`undo`, `boardsize` or `fixed_handicap`, `komi`, and `genmove` after the game is over. [§3 Dead stone marking
+via GTP]
+
+**Why.** Marks name stones of one position; kept across a change, a mark could name an empty point or part of a
+chain, which `DeadStoneMarker.Score` rejects. Marking happens after the game is over, when `genmove` makes no
+move, so it must not lose the marks. The `fixed_handicap` drop cannot be observed by a test: it needs an empty
+board, which is reached only through commands that already drop the marks.
+
+### 14.26 final_status_list
+
+**Decision.** `final_status_list dead` lists the marked chains, `alive` the other chains, `seki` nothing; any
+other word, the case included, is `syntax error`. One chain per line (spec 4.3: one string per line), chains
+ordered by their first stone in reading order (top row first, left to right), stones in that order inside a
+line. An empty list is an empty result (decision 14.4). It answers before the game is over too, like
+`final_score`. Benson's algorithm is not used. [§3 Dead stone marking via GTP; Dead stones]
+
+**Why.** Spec 4.3: an engine that cannot tell seki from independent life reports those stones as alive. A fixed
+order makes the output comparable in tests and independent of how chains are stored. Answering before the end
+lets a controller check marks at any time; the spec makes the result meaningful only once the game is over but
+does not require a failure.
+
+### 14.27 final_score with marks
+
+**Decision.** The areas always come from `DeadStoneMarker.Score(rules, snapshot, marks)`, marks or not; the
+margin is still `BlackArea − WhiteArea − komi` with the adapter's komi (14.13). [§3 Dead stone marking via GTP;
+Scoring; decisions §12.1]
+
+**Why.** One scoring path: with no marks it is the ordinary area score (§12.2), so there is no branch to keep
+in step with the engine's `Score`.
+
+### 14.28 FSCHECK_MAX_TEST
+
+**Decision.** `FixedSeed` reads `FSCHECK_MAX_TEST` as `SeededPropertyAttribute` does (default 100; a
+non-positive or non-integer value throws), and `FixedSeedPropertyAttribute` sets `Replay` and `MaxTest` in its
+constructor; the Gtp properties use it instead of `[Property(Replay = FixedSeed.Replay)]`. The seed stays fixed.
+The Sgf copy must be the same file except the namespace. [§6 fixed FsCheck seed, parameterised number of runs]
+
+**Why.** Mutation runs need to lower the case count. Attribute arguments must be constants, so the environment
+can reach FsCheck only through an attribute constructor, as in GoEngine.Tests.
+
+## 15. Performance tests
+
+**Refines:** design.md §6 "Testing strategy" (Performance tests: scenarios, measurement method, threshold
+rationale, run command; Bug-lab rows 16, 17, 20, 21).
+
+The numbers below were measured on one shared machine. They are recorded as measured, with the range seen, not
+as guarantees.
+
+### 15.1 One measurement helper
+
+**Decision.** `tests/Shared/Measurement.cs` is one source file linked into all three test projects
+(`<Compile Include Link>`). For each benchmark it:
+- warms up in rounds of 5 samples until the medians of two consecutive rounds agree within 5% (of the smaller),
+  after at least 10 rounds; it also stops at 60 rounds or after 2 s, and the result is then printed as "not
+  steady";
+- recalibrates the repetitions per sample every warm-up round, so that a sample lasts at least 5 ms;
+- takes `PERF_RUNS` samples (default 7; a value that is not a positive integer fails the run) and reports their
+  median. With several benchmarks the samples alternate, and the benchmark sampled first rotates from run to run.
+
+**Why.**
+- One file, not three copies, so a threshold means the same in every project; not a shared project, because the
+  test projects must not reference each other.
+- 10 rounds give at least 250 ms of warm-up, past tiered compilation's 100 ms quiet period. The 2 s cap is for the
+  bug-lab: a slow defect (seconds per sample) would otherwise need minutes of warm-up and hit the runner's 5-minute
+  hang limit.
+- One move takes microseconds, below timer and scheduler noise, so a sample repeats the operation.
+- Alternating samples expose both sides of a ratio to the same changes in machine load and clock speed. The
+  rotating start keeps one benchmark from always being sampled right after another's garbage piled up.
+
+### 15.2 GC pauses subtracted, no forced collection
+
+**Decision.** A sample is its time minus the GC pauses inside it (`GC.GetTotalPauseDuration`). No collection is
+forced before a sample. Every ratio is printed with the median GC pause share of both benchmarks.
+
+**Why.** SGF parse allocates a constant amount per move (8000 vs 1000 moves: 7.98× the bytes), but at 8000 moves
+every call outgrows the gen0 budget and triggers a gen1 collection that copies its half-built tree. Time per move
+doubled, while time without pauses stayed flat (0.74–1.03×). Forcing a collection before each sample instead added
+the cost of re-touching released memory, and the parse ratio ranged 11.8–27.1.
+
+**Cost.** A slowdown that shows only as GC pauses is not timed. The allocation counters (§15.3) cover it for the
+SGF layer, and the printed pause share shows it.
+
+### 15.3 Work counters in the fast suite
+
+**Decision.** Deterministic counters check, in the fast suite, growth that the timing tests see only with noise:
+- `MoveJournal.RolledBack` counts journal entries undone. `UndoWorkTests` plays a fixed-seed 1000-move 9×9 game
+  and checks that undoing move 10 and move 1000 rolls back exactly the entries that move wrote.
+- `SgfAllocationTests` counts the bytes of the second call (`GC.GetAllocatedBytesForCurrentThread`) at 1000 and
+  8000 moves: parse ≤ 9 (linear is 8, measured 7.98), serialize ≤ 16 (measured 7.91; `string +=` is quadratic,
+  about 64).
+- They join `SuperkoHistory.Comparisons` (§8.5) and `AreaScorer.Visits` (§9.2).
+
+**Why.** The journal length cannot show undo work: an undo that rolls everything back and replays the game ends at
+the same length as one that reverts only the last move. The number of entries undone differs.
+
+### 15.4 Thresholds that differ from design.md §6
+
+**Decision.**
+
+| Test | design.md §6 | Here | Correct code measured | Defect measured |
+| :---- | :---- | :---- | :---- | :---- |
+| Move series | t(19)/t(9) ≤ 2 | t(19)/t(9) and t(13)/t(9) ≤ 2.5 | 1.66–1.79 | row 16: 3.5–3.9 |
+| SGF serialize | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 16 | 8.3–8.9 | row 20: 30–48 |
+| SGF parse | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 24 | 6.0–15.8 | — |
+| GTP play/undo | 1000 vs 2000, ≤ 3 | 1000 vs 8000, ≤ 24 | 7.3–17.6 | row 21: 77–87 |
+
+Scoring also checks t(13)/t(9) ≤ 6 next to design.md's t(19)/t(9) ≤ 6.
+
+**Why.**
+- **Move series 2.5:** each accepted move copies the coloring into the superko history (§8.1, §15.5), a
+  deliberate O(N²) term. Defect 16 stays short of (19/9)² = 4.5, because the fixed per-move costs grow with the
+  board too. 2.5 leaves about 1.4× on both sides. The 19×19 ratio, the one design.md sets, is asserted first, so it
+  is printed even when 13×13 fails.
+- **8000, not 2000:** at 1000/2000 linear is 2 and quadratic 4, too close together for the noise. The
+  instructor's midterm feedback (§7) measured a `string +=` serializer at 1000 vs 2000 moves at 2.97, 3.52 and
+  3.02 against ≤ 3, so it was caught only in some runs. At 1000/8000 linear is 8 and quadratic 64.
+- **Serialize 16:** twice linear.
+- **Parse 24:** even without GC pauses an 8000-move parse allocates about 10 MB per call, beyond the processor
+  caches. Bytes per move stay constant (§15.3), and no code path is superlinear: each phase is one pass.
+- **GTP 24, not 16:** with 16, correct code failed about one run in 11 on a shared machine (the 8000-command median
+  wandered 3.6–7.2 ms).
+
+### 15.5 Move time depends on board size
+
+**Finding.** Move time does depend on board size, mildly. Each accepted move copies the coloring (one byte per
+point) into the superko history, to confirm a hash match (§8.1). With equal move counts, time per move rose
+1.15–1.5× from 9×9 to 19×19 (two measurements with different game lengths). Allocation rose from about 0.5 KB to
+1.7 KB per move (551 → 1762 B in one measurement). The decision of §8.1 stands; the move series threshold allows for
+it (§15.4).
+
+A fresh engine's time per move also grows with game length on 19×19: from 600 to 4800 moves it rose about 4×
+(534 → 2098 ns in one measurement). With one engine reused and undone to the start, it did not grow.
+**Hypothesis**, not confirmed: the growth comes from GC pressure of the history colorings and journal entries that
+a fresh engine keeps. GC pauses were about a quarter of the time at 4800 moves, so pauses alone do not explain it.
+
+### 15.6 Scenario setup
+
+**Decision.**
+- **Move series:** one engine per board size, undone to the start untimed before every repetition.
+- **Captures:** the position is loaded once; every repetition undoes the previous capture untimed, then times the
+  capturing move.
+- **Captures, second position:** besides design.md's chain over almost the whole board, two interlocking combs of
+  about half the board each.
+- **Random games:** a move is a random empty point legal for the side to move, or a pass when no point is legal.
+
+**Why.**
+- **Reused engine:** a new engine per repetition re-grew the undo journal every time; past about 100 moves its
+  arrays reach the large object heap, and per-move time jumped about 7× on every board size alike. That measured
+  the allocator, not the move. The GTP test reuses its engine for the same reason.
+- **One load:** a load per repetition took over a minute per test.
+- **Combs:** defect 17 adds work on each chain that neighbours the captured one, so it needs a large neighbouring
+  chain. In the almost-whole-board position the captured chain has none.
+- **Passes:** without them a 19×19 game ends after about 670 moves, and the superko test needs 1000 positions on
+  19×19.
+
+### 15.7 Bug-lab rows 16, 17, 20, 21
+
+**Decision.** Each performance patch names a `# filter:` that runs first (buglab/README.md):
+
+| Row | Filter | Notes |
+| :---- | :---- | :---- |
+| 16 | `MoveSeriesPerformanceTests` | t(19)/t(9) measured 3.5–3.9 against 2.5. |
+| 17 | `CapturePerformanceTests` | Reformulated (below); caught only by the comb position. |
+| 20 | `SgfPerformanceTests.Serialize` | Timing minimum measured 30–48 against 16; the allocation counter measured 57.1 against 16. |
+| 21 | `UndoWorkTests` | The undo counter, not the GTP timing test. |
+
+**Why.**
+- **Row 17:** design.md removes captured stones from a member list with `List.Remove`, but Core keeps chain
+  members as a ring (a circular linked list in `ChainTracker`), so there is no list to remove from. The patch
+  instead recounts each neighbouring chain's liberties by walking its whole ring, once per freed point it touches.
+- **Row 20:** the allocation counter is the deterministic check and runs in the fast suite; the filter times the
+  serializer first, and if that run ever passed, the full fast suite with the allocation test would still decide.
+- **Row 21:** under the defect the GTP timing test takes 4–15 minutes, over the runner's 5-minute hang limit,
+  though it still fails (77–87 against 24).
+
+### 15.8 Run command
+
+**Decision.** Performance tests run with `dotnet test -c Release -m:1 --filter "Category=Performance"`.
+
+**Why.** `DisableParallelization` on the Performance collection applies only inside one test project. Without
+`-m:1`, `dotnet test` started all three projects within 0.4 s, and their timings disturbed each other. With `-m:1`
+each project started after the previous one had finished, so no script is needed.

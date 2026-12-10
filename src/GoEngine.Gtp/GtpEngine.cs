@@ -33,6 +33,10 @@ internal sealed class GtpEngine
     // The default is RuleSet.Create's, so there is one default komi in the solution.
     private decimal _komi;
 
+    // Stones marked dead, as whole chains. Marks name stones of one position, so every command that changes
+    // the position drops them: a mark kept across a change could name an empty point or part of a chain.
+    private readonly HashSet<Point> _dead = [];
+
     public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -59,8 +63,19 @@ internal sealed class GtpEngine
         Register("komi", 1, args => Komi(args[0]));
         Register("play", 2, args => Play(args[0], args[1]));
         Register("genmove", 1, args => GenMove(args[0]));
-        Register("undo", 0, _ => _game.Undo() ? GtpResponse.Success("") : GtpResponse.Failure("cannot undo"));
+        Register("undo", 0, _ => Undo());
+        Register("fixed_handicap", 1, args => FixedHandicap(args[0]));
         Register("final_score", 0, _ => GtpResponse.Success(FinalScore()));
+        Register("final_status_list", 1, args => FinalStatusList(args[0]));
+
+        // Spec 2.13: private extensions carry a dash and an engine-unique prefix; tt- is for Tromp-Taylor.
+        Register("tt-mark_dead", 1, args => Mark(args[0], dead: true));
+        Register("tt-unmark_dead", 1, args => Mark(args[0], dead: false));
+        Register("tt-clear_dead", 0, _ =>
+        {
+            _dead.Clear();
+            return GtpResponse.Success("");
+        });
         Register("showboard", 0, _ => GtpResponse.Success(ShowBoard()));
     }
 
@@ -118,13 +133,66 @@ internal sealed class GtpEngine
         // The size changes only once the new game exists, so a failing factory leaves the old game intact.
         _game = _factory.NewGame(rules);
         _size = size;
+        _dead.Clear();
         return GtpResponse.Success("");
     }
 
     private GtpResponse ClearBoard()
     {
         _game = _factory.NewGame(RuleSet.Create(_size));
+        _dead.Clear();
         return GtpResponse.Success("");
+    }
+
+    private GtpResponse FixedHandicap(string argument)
+    {
+        if (!int.TryParse(argument, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int stones))
+        {
+            return GtpResponse.Failure("syntax error");
+        }
+
+        // Spec 6.3.2: only valid on an empty board. The board decides, not the history: after play and undo
+        // nothing is on it.
+        if (!IsEmpty(_game.Snapshot()))
+        {
+            return GtpResponse.Failure("board not empty");
+        }
+
+        RuleSet rules = RuleSet.Create(_size);
+        PositionSnapshot position;
+        try
+        {
+            // Core's table is the only one; it also rejects sizes other than 9, 13 and 19, which the spec
+            // allows but design §3 does not. "invalid number of stones" is the only spec message that fits.
+            position = Handicap.CreatePosition(rules, stones);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return GtpResponse.Failure("invalid number of stones");
+        }
+
+        // Loading makes the handicap the first history entry, not a move (spec: not in the move history), so
+        // undo stops at it; White moves next. Komi stays the adapter's.
+        _game = _factory.Load(rules, position);
+        _dead.Clear();
+        return GtpResponse.Success(string.Join(' ', Handicap.FixedPoints(_size, stones)
+            .Select(point => GtpCoordinates.FormatVertex(point, _size))));
+    }
+
+    private static bool IsEmpty(PositionSnapshot position)
+    {
+        for (int y = 0; y < position.Size; y++)
+        {
+            for (int x = 0; x < position.Size; x++)
+            {
+                if (position[new Point(x, y)] != PointState.Empty)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private GtpResponse Komi(string argument)
@@ -151,7 +219,24 @@ internal sealed class GtpEngine
         // Every rejection (off-board, occupied, suicide, superko, game over) is "illegal move": spec 6.3.3
         // names no other message, and the engine leaves the game unchanged.
         MoveResult result = vertex is Point point ? _game.Play(point, color) : _game.Pass(color);
-        return result.IsOk ? GtpResponse.Success("") : GtpResponse.Failure("illegal move");
+        if (!result.IsOk)
+        {
+            return GtpResponse.Failure("illegal move");
+        }
+
+        _dead.Clear();
+        return GtpResponse.Success("");
+    }
+
+    private GtpResponse Undo()
+    {
+        if (!_game.Undo())
+        {
+            return GtpResponse.Failure("cannot undo");
+        }
+
+        _dead.Clear();
+        return GtpResponse.Success("");
     }
 
     private GtpResponse GenMove(string colorArgument)
@@ -162,11 +247,15 @@ internal sealed class GtpEngine
         }
 
         PositionSnapshot position = _game.Snapshot();
-        // genmove never fails (spec 6.3.3), but after two passes the engine accepts no move: answer pass.
+        // genmove never fails (spec 6.3.3), but after two passes the engine accepts no move: answer pass. The
+        // position does not change, so the marks stay; marking is done once the game is over.
         if (position.IsOver)
         {
             return GtpResponse.Success("pass");
         }
+
+        // From here genmove plays or passes, and either changes the position.
+        _dead.Clear();
 
         Point[] candidates = Candidates(position, color.ToPointState());
         _random.Shuffle(candidates);
@@ -217,8 +306,9 @@ internal sealed class GtpEngine
 
     private string FinalScore()
     {
-        // Only the areas come from the engine: its ScoreResult carries the RuleSet's komi, not the adapter's.
-        ScoreResult score = _game.Score();
+        // One scoring path with or without marks; only the areas are used, because the ScoreResult carries the
+        // RuleSet's komi, not the adapter's.
+        ScoreResult score = DeadStoneMarker.Score(RuleSet.Create(_size), _game.Snapshot(), _dead);
         decimal margin = score.BlackArea - score.WhiteArea - _komi;
         if (margin == 0)
         {
@@ -227,6 +317,78 @@ internal sealed class GtpEngine
 
         string winner = margin > 0 ? "B+" : "W+";
         return winner + Math.Abs(margin).ToString(MarginFormat, CultureInfo.InvariantCulture);
+    }
+
+    private GtpResponse Mark(string argument, bool dead)
+    {
+        if (!GtpCoordinates.TryParseVertex(argument, _size, out Point? vertex))
+        {
+            return GtpResponse.Failure("syntax error");
+        }
+
+        // Pass, a vertex off a smaller board and an empty point all name no chain; spec 2.13 leaves the
+        // message of a private command to the engine.
+        PositionSnapshot position = _game.Snapshot();
+        if (vertex is not Point point || !position.Contains(point) || position[point] == PointState.Empty)
+        {
+            return GtpResponse.Failure("no stone at vertex");
+        }
+
+        IReadOnlySet<Point> chain = _game.GetChain(point);
+        if (dead)
+        {
+            _dead.UnionWith(chain);
+        }
+        else
+        {
+            _dead.ExceptWith(chain);
+        }
+
+        return GtpResponse.Success("");
+    }
+
+    // Spec 4.3: one chain per line. Answered before the game is over too, like final_score. Seki is not told
+    // from independent life, so seki stones are listed as alive and the seki list is empty.
+    private GtpResponse FinalStatusList(string status)
+    {
+        // Status words are case-sensitive, like command names: spec 6 defines them in lower case.
+        return status switch
+        {
+            "dead" => GtpResponse.Success(string.Join('\n', ChainLines(dead: true))),
+            "alive" => GtpResponse.Success(string.Join('\n', ChainLines(dead: false))),
+            "seki" => GtpResponse.Success(""),
+            _ => GtpResponse.Failure("syntax error"),
+        };
+    }
+
+    // Chains ordered by their first stone in reading order (top row first, left to right), and stones in the
+    // same order inside a line, so the output does not depend on how chains are stored.
+    private IEnumerable<string> ChainLines(bool dead)
+    {
+        PositionSnapshot position = _game.Snapshot();
+        var listed = new HashSet<Point>();
+        for (int y = 0; y < _size; y++)
+        {
+            for (int x = 0; x < _size; x++)
+            {
+                var point = new Point(x, y);
+                if (position[point] == PointState.Empty || listed.Contains(point))
+                {
+                    continue;
+                }
+
+                IReadOnlySet<Point> chain = _game.GetChain(point);
+                listed.UnionWith(chain);
+                // Marks are whole chains, so one stone tells for the chain.
+                if (_dead.Contains(point) == dead)
+                {
+                    yield return string.Join(' ', chain
+                        .OrderBy(stone => stone.Y)
+                        .ThenBy(stone => stone.X)
+                        .Select(stone => GtpCoordinates.FormatVertex(stone, _size)));
+                }
+            }
+        }
     }
 
     // Column letters on top, then rows from the top (row = size) down to 1. The leading line break leaves the

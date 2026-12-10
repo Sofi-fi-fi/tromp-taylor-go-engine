@@ -17,13 +17,15 @@ dotnet build -c Release
 dotnet test -c Release --filter "Category!=Performance&Category!=Exhaustive&Category!=Heavy"   # fast suite (CI, Stryker)
 ```
 
-Tests outside the fast suite carry a `Category` trait. No test carries these categories yet, so each command below currently runs 0 tests.
+Tests outside the fast suite carry a `Category` trait. All three categories are in use; the table says which tests carry each one.
 
 | Category | What | Run |
 | :---- | :---- | :---- |
-| Heavy | Large boards (13×13, 19×19) and long games | `dotnet test -c Release --filter Category=Heavy` |
-| Exhaustive | Full enumerations, e.g. all 4×4 colourings | `dotnet test -c Release --filter Category=Exhaustive` |
-| Performance | Timing thresholds; run alone on an idle machine | `dotnet test -c Release --filter Category=Performance` |
+| Heavy | Tests too slow for the fast suite: the Reference's symmetry property (random games up to 9×9, each replayed under all 8 board symmetries and scored by the Reference's per-point search after every step) | `dotnet test -c Release --filter Category=Heavy` |
+| Exhaustive | Enumerations too large for the fast suite: Benson's algorithm against its oracle on a fixed-seed sample of 20 000 legal 4×4 colourings (all 3¹⁶ would take days). Every legal 3×3 coloring is checked in the fast suite (moves and Benson). | `dotnet test -c Release --filter Category=Exhaustive` |
+| Performance | Timing thresholds; run alone on an idle machine | `dotnet test -c Release -m:1 --filter Category=Performance` |
+
+`-m:1` makes `dotnet test` run the test projects one after another. Without it the three projects run at the same time and disturb each other's timings; the tests run sequentially only within one project. `PERF_RUNS=<n>` sets the number of samples per measurement, whose median is the result (default 7); a value that is not a positive integer fails the run.
 
 ### Property seeds
 

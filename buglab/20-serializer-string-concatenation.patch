@@ -1,0 +1,43 @@
+# Defect 20: the serializer builds the text with string +=, copying everything written so far on every node.
+# filter: Category=Performance&FullyQualifiedName~SgfPerformanceTests.Serialize
+diff --git a/src/GoEngine.Sgf/SgfWriter.cs b/src/GoEngine.Sgf/SgfWriter.cs
+index 1d11cac..8d2b69d 100644
+--- a/src/GoEngine.Sgf/SgfWriter.cs
++++ b/src/GoEngine.Sgf/SgfWriter.cs
+@@ -37,6 +37,7 @@ public static class SgfWriter
+     // null on the stack marks the ')' of a tree whose variations are written.
+     private static void Append(StringBuilder text, SgfGameTree root)
+     {
++        string written = "";
+         var pending = new Stack<SgfGameTree?>();
+         pending.Push(root);
+         while (pending.Count > 0)
+@@ -44,14 +45,16 @@ public static class SgfWriter
+             SgfGameTree? tree = pending.Pop();
+             if (tree is null)
+             {
+-                text.Append(')');
++                written += ")";
+                 continue;
+             }
+ 
+-            text.Append('(');
++            written += "(";
+             foreach (SgfNode node in tree.Sequence)
+             {
+-                AppendNode(text, node);
++                var part = new StringBuilder();
++                AppendNode(part, node);
++                written += part.ToString();
+             }
+ 
+             pending.Push(null);
+@@ -60,6 +63,8 @@ public static class SgfWriter
+                 pending.Push(tree.Variations[i]);
+             }
+         }
++
++        text.Append(written);
+     }
+ 
+     private static void AppendNode(StringBuilder text, SgfNode node)

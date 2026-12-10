@@ -1,0 +1,42 @@
+# Defect 17: after a capture, each neighbouring chain's liberties are recounted by walking that chain's whole ring, once per freed point it touches, instead of adding the freed point.
+# filter: Category=Performance&FullyQualifiedName~CapturePerformanceTests
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 4b77f1a..9b08110 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -206,7 +206,7 @@ internal sealed class ChainTracker
+             {
+                 if (_board[n] != PointState.Empty)
+                 {
+-                    _journal.Add(LibertySet(Root(n)), current);
++                    RecountLiberties(Root(n));
+                 }
+             }
+ 
+@@ -220,6 +220,26 @@ internal sealed class ChainTracker
+         return removed;
+     }
+ 
++    // Walks the chain's whole ring and adds every empty neighbour of every stone to its liberty set.
++    private void RecountLiberties(int root)
++    {
++        HashSet<int> set = LibertySet(root);
++        int stone = root;
++        do
++        {
++            foreach (int n in _board.Neighbours(stone))
++            {
++                if (_board[n] == PointState.Empty)
++                {
++                    _journal.Add(set, n);
++                }
++            }
++
++            stone = _next[stone];
++        }
++        while (stone != root);
++    }
++
+     // Joins two distinct roots; the larger chain's root stays root and keeps its liberty set.
+     private int Union(int a, int b)
+     {
