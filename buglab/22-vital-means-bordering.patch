@@ -1,0 +1,18 @@
+# Defect 22 (BN1: a chain recognised as unconditionally alive cannot be captured): a region counts as vital to every chain that borders it, not only to the chains whose liberties cover all its empty points, so a chain around a large eye space is reported pass-alive.
+diff --git a/src/GoEngine.Core/BensonAnalyzer.cs b/src/GoEngine.Core/BensonAnalyzer.cs
+index af37648..c06cda6 100644
+--- a/src/GoEngine.Core/BensonAnalyzer.cs
++++ b/src/GoEngine.Core/BensonAnalyzer.cs
+@@ -204,10 +204,8 @@ internal static class BensonAnalyzer
+                 }
+             }
+ 
+-            // A region without empty points would be opponent stones alone, a chain without liberties, which
+-            // Load rejects. Were one to get here, it would be vital to every chain it borders (zero of zero
+-            // empty points), the literal reading of the definition.
+-            int[] vitalTo = [.. borders.Where(root => touched.GetValueOrDefault(root) == empties)];
++            // A region is vital to every chain around it: the chain encloses it.
++            int[] vitalTo = [.. borders];
+             regions.Add(new Region([.. borders], vitalTo));
+         }
+ 

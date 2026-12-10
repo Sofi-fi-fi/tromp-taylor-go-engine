@@ -1,0 +1,15 @@
+# Defect 24 (DS1: marking applies to a whole chain; mixed or empty marking is rejected): the whole-chain check only asks whether the chain's root is marked, so a partly marked chain that includes the root is accepted.
+diff --git a/src/GoEngine.Core/DeadStoneMarker.cs b/src/GoEngine.Core/DeadStoneMarker.cs
+index 62e2f8c..82993e6 100644
+--- a/src/GoEngine.Core/DeadStoneMarker.cs
++++ b/src/GoEngine.Core/DeadStoneMarker.cs
+@@ -57,7 +57,8 @@ public static class DeadStoneMarker
+                 throw new ArgumentException($"The point ({p.X}, {p.Y}) is empty.", nameof(deadStones));
+             }
+ 
+-            if (!tracker.Members(index).All(marked.Contains))
++            // The root stands for its chain: RemoveChain below removes every member anyway.
++            if (!marked.Contains(tracker.Root(index)))
+             {
+                 throw new ArgumentException($"The chain at ({p.X}, {p.Y}) is only partly marked.", nameof(deadStones));
+             }
