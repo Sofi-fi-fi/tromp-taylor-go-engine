@@ -35,17 +35,22 @@ internal static class Measurement
 
     public const double WarmupTolerance = 0.05;
 
+    // Warm-up also ends, as not steady, once it has run this long: a slow defect (seconds per sample) would otherwise
+    // need minutes for MinWarmupRounds and hit the bug-lab's 5-minute hang timeout; tiering is done by then anyway.
+    public static readonly TimeSpan MaxWarmupTime = TimeSpan.FromSeconds(2);
+
     public static Benchmark Operation(Action operation)
     {
         return new Benchmark(repetitions =>
         {
+            TimeSpan pause = GC.GetTotalPauseDuration();
             long start = Stopwatch.GetTimestamp();
             for (int i = 0; i < repetitions; i++)
             {
                 operation();
             }
 
-            return Stopwatch.GetTimestamp() - start;
+            return new Timing(Stopwatch.GetTimestamp() - start, Ticks(GC.GetTotalPauseDuration() - pause));
         });
     }
 
@@ -54,16 +59,19 @@ internal static class Measurement
     {
         return new Benchmark(repetitions =>
         {
-            long ticks = 0;
+            long elapsed = 0;
+            TimeSpan paused = TimeSpan.Zero;
             for (int i = 0; i < repetitions; i++)
             {
                 TState state = prepare();
+                TimeSpan pause = GC.GetTotalPauseDuration();
                 long start = Stopwatch.GetTimestamp();
                 operation(state);
-                ticks += Stopwatch.GetTimestamp() - start;
+                elapsed += Stopwatch.GetTimestamp() - start;
+                paused += GC.GetTotalPauseDuration() - pause;
             }
 
-            return ticks;
+            return new Timing(elapsed, Ticks(paused));
         });
     }
 
@@ -79,26 +87,30 @@ internal static class Measurement
 
     // Each benchmark is warmed up first; then their samples alternate, so a change in machine load or clock speed
     // during the run (other processes share the CPU) hits all of them alike instead of skewing the ratio.
+    // A sample is its time minus the GC pauses inside it, and no collection is forced before it. Measured on SGF parse
+    // (1000 vs 8000 moves): bytes per move are constant (~1.25 KB), but at 8000 every call outgrows the gen0 budget and
+    // triggers a gen1 collection that copies its half-built tree, so per-move time doubled while time without pauses
+    // stayed flat (0.74-1.03x); a forced collection before a sample added the cost of re-touching released memory, and
+    // the parse ratio ranged 11.8-27.1. The pause share is reported with every ratio, so a GC-heavy regression shows.
     public static Measured[] Measure(params Benchmark[] benchmarks)
     {
         int runs = ParseRuns(Environment.GetEnvironmentVariable(RunsVariable));
         (int Repetitions, int Rounds, bool Steady)[] warm = [.. benchmarks.Select(WarmUp)];
         double[][] samples = [.. benchmarks.Select(_ => new double[runs])];
+        double[][] pauseShares = [.. benchmarks.Select(_ => new double[runs])];
         for (int run = 0; run < runs; run++)
         {
-            // The starting benchmark rotates, so none is always sampled right after a collection of another's garbage.
+            // The starting benchmark rotates, so none is always sampled right after another's garbage piled up.
             for (int k = 0; k < benchmarks.Length; k++)
             {
                 int b = (run + k) % benchmarks.Length;
-
-                // Garbage from earlier samples is collected outside the timed region; the operation's own still counts.
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                samples[b][run] = Microseconds(benchmarks[b].Sample(warm[b].Repetitions)) / warm[b].Repetitions;
+                Timing timing = benchmarks[b].Sample(warm[b].Repetitions);
+                samples[b][run] = Microseconds(timing.WithoutPauses) / warm[b].Repetitions;
+                pauseShares[b][run] = timing.PauseShare;
             }
         }
 
-        return [.. warm.Select((w, b) => new Measured(Median(samples[b]), w.Repetitions, w.Rounds, w.Steady, runs))];
+        return [.. warm.Select((w, b) => new Measured(Median(samples[b]), w.Repetitions, w.Rounds, w.Steady, runs, Median(pauseShares[b])))];
     }
 
     public static void AssertRatioAtMost(ITestOutputHelper output, string label, Measured numerator, Measured denominator, double max)
@@ -154,7 +166,8 @@ internal static class Measurement
             CultureInfo.InvariantCulture,
             $"{label}: {numerator.Median:F3} us / {denominator.Median:F3} us = {ratio:F2} (threshold {relation} {threshold}); "
             + $"warm-up rounds {numerator.WarmupRounds}{Unsteady(numerator)} / {denominator.WarmupRounds}{Unsteady(denominator)}; "
-            + $"repetitions {numerator.Repetitions} / {denominator.Repetitions}; runs {numerator.Runs}");
+            + $"repetitions {numerator.Repetitions} / {denominator.Repetitions}; runs {numerator.Runs}; "
+            + $"GC pause share {numerator.PauseShare * 100:F0}% / {denominator.PauseShare * 100:F0}% (excluded from the medians)");
     }
 
     private static string Unsteady(Measured measured)
@@ -179,12 +192,13 @@ internal static class Measurement
         int rounds = 0;
         bool steady = false;
         double[] round = new double[SamplesPerWarmupRound];
-        while (rounds < MaxWarmupRounds && !steady)
+        long started = Stopwatch.GetTimestamp();
+        while (rounds < MaxWarmupRounds && !steady && Stopwatch.GetElapsedTime(started) < MaxWarmupTime)
         {
             long shortest = long.MaxValue;
             for (int i = 0; i < round.Length; i++)
             {
-                long ticks = benchmark.Sample(repetitions);
+                long ticks = benchmark.Sample(repetitions).WithoutPauses;
                 shortest = Math.Min(shortest, ticks);
                 round[i] = Microseconds(ticks) / repetitions;
             }
@@ -206,17 +220,30 @@ internal static class Measurement
         return (repetitions, rounds, steady);
     }
 
+    private static long Ticks(TimeSpan duration)
+    {
+        return (long)(duration.TotalSeconds * Stopwatch.Frequency);
+    }
+
     private static double Microseconds(long ticks)
     {
         return ticks * 1_000_000.0 / Stopwatch.Frequency;
     }
 }
 
-// Sample(repetitions) runs the operation that many times and returns the Stopwatch ticks of the timed region.
-internal sealed record Benchmark(Func<int, long> Sample);
+// Sample(repetitions) runs the operation that many times and times the timed region.
+internal sealed record Benchmark(Func<int, Timing> Sample);
 
-// Median is microseconds per operation.
-internal sealed record Measured(double Median, int Repetitions, int WarmupRounds, bool Steady, int Runs);
+// Stopwatch ticks of the timed region and of the GC pauses inside it.
+internal readonly record struct Timing(long Elapsed, long Paused)
+{
+    public long WithoutPauses => Math.Max(Elapsed - Paused, 0);
+
+    public double PauseShare => Elapsed > 0 ? Math.Min((double)Paused / Elapsed, 1) : 0;
+}
+
+// Median is microseconds per operation without GC pauses; PauseShare is the median share of a sample spent in GC pauses.
+internal sealed record Measured(double Median, int Repetitions, int WarmupRounds, bool Steady, int Runs, double PauseShare = 0);
 
 // Performance tests run alone: parallel tests would compete for the CPU and distort the ratios.
 [CollectionDefinition(Measurement.Collection, DisableParallelization = true)]

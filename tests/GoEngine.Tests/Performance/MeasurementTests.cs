@@ -76,17 +76,31 @@ public class MeasurementTests
         Assert.Equal(expected, Measurement.Agree(previous, current, 0.05));
     }
 
-    [Fact]
-    public void AssertRatioAtMost_Exceeded_FailsPrintingMediansRatioThresholdAndRounds()
+    [Theory]
+    [InlineData(1000L, 250L, 750L, 0.25)]
+    [InlineData(1000L, 0L, 1000L, 0.0)]
+    [InlineData(0L, 0L, 0L, 0.0)]
+    [InlineData(1000L, 1200L, 0L, 1.0)] // Catches: pause clock and Stopwatch disagreeing by a few ticks.
+    public void Timing_SubtractsPausesAndReportsTheirShare(long elapsed, long paused, long without, double share)
     {
-        Measured large = new(30.0, 100, 12, true, 7);
-        Measured small = new(10.0, 400, 15, false, 7);
+        Timing timing = new(elapsed, paused);
+
+        Assert.Equal(without, timing.WithoutPauses);
+        Assert.Equal(share, timing.PauseShare);
+    }
+
+    [Fact]
+    public void AssertRatioAtMost_Exceeded_FailsPrintingMediansRatioThresholdRoundsAndPauseShare()
+    {
+        Measured large = new(30.0, 100, 12, true, 7, 0.25);
+        Measured small = new(10.0, 400, 15, false, 7, 0.031);
         var output = new Lines();
 
         var e = Assert.Throws<FailException>(() => Measurement.AssertRatioAtMost(output, "t(19)/t(9)", large, small, 2));
 
         Assert.Equal(
-            "t(19)/t(9): 30.000 us / 10.000 us = 3.00 (threshold <= 2); warm-up rounds 12 / 15 (not steady); repetitions 100 / 400; runs 7",
+            "t(19)/t(9): 30.000 us / 10.000 us = 3.00 (threshold <= 2); warm-up rounds 12 / 15 (not steady); repetitions 100 / 400; runs 7; "
+            + "GC pause share 25% / 3% (excluded from the medians)",
             e.Message);
         Assert.Equal([e.Message], output.Written);
     }
