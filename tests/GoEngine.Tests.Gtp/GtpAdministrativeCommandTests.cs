@@ -11,6 +11,7 @@ public class GtpAdministrativeCommandTests
         "boardsize",
         "clear_board",
         "final_score",
+        "fixed_handicap",
         "genmove",
         "known_command",
         "komi",
