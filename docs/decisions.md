@@ -1033,9 +1033,9 @@ Scoring also checks t(13)/t(9) ≤ 6 next to design.md's t(19)/t(9) ≤ 6.
   deliberate O(N²) term. Defect 16 stays short of (19/9)² = 4.5, because the fixed per-move costs grow with the
   board too. 2.5 leaves about 1.4× on both sides. The 19×19 ratio, the one design.md sets, is asserted first, so it
   is printed even when 13×13 fails.
-- **8000, not 2000:** at 1000/2000 linear is 2 and quadratic 4, too close together for the noise. A `string +=`
-  serializer measured 2.97–3.52 against ≤ 3 and was caught only sometimes; the instructor's midterm feedback (§7)
-  made the same point. At 1000/8000 linear is 8 and quadratic 64.
+- **8000, not 2000:** at 1000/2000 linear is 2 and quadratic 4, too close together for the noise. The
+  instructor's midterm feedback (§7) measured a `string +=` serializer at 1000 vs 2000 moves at 2.97, 3.52 and
+  3.02 against ≤ 3, so it was caught only in some runs. At 1000/8000 linear is 8 and quadratic 64.
 - **Serialize 16:** twice linear.
 - **Parse 24:** even without GC pauses an 8000-move parse allocates about 10 MB per call, beyond the processor
   caches. Bytes per move stay constant (§15.3), and no code path is superlinear: each phase is one pass.
