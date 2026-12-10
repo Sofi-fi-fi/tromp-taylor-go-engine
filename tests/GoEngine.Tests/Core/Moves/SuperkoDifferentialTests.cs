@@ -129,7 +129,7 @@ public class SuperkoDifferentialTests
         }
     }
 
-    private static void Compare(IGoEngine reference, GoGame core, List<PointState[]> start, Stack<PointState[]?> accepted, string at)
+    internal static void Compare(IGoEngine reference, GoGame core, List<PointState[]> start, Stack<PointState[]?> accepted, string at)
     {
         PositionSnapshot expected = reference.Snapshot();
         PositionSnapshot actual = core.Snapshot();
@@ -149,7 +149,7 @@ public class SuperkoDifferentialTests
         Assert.True(violations.Count == 0, $"{at}: {string.Join("; ", violations)}");
     }
 
-    private static PointState[] Coloring(PositionSnapshot snapshot)
+    internal static PointState[] Coloring(PositionSnapshot snapshot)
     {
         return [.. Enumerable.Range(0, snapshot.Size * snapshot.Size).Select(i => snapshot[new Point(i % snapshot.Size, i / snapshot.Size)])];
     }
