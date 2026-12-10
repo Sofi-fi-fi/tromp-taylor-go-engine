@@ -1,0 +1,31 @@
+# Defect 10: komi is added to Black's area instead of White's when the winner and margin are decided.
+diff --git a/src/GoEngine.Core/ScoreResult.cs b/src/GoEngine.Core/ScoreResult.cs
+index 956345c..8db7899 100644
+--- a/src/GoEngine.Core/ScoreResult.cs
++++ b/src/GoEngine.Core/ScoreResult.cs
+@@ -48,12 +48,12 @@ public sealed record ScoreResult
+     {
+         get
+         {
+-            if (BlackArea > WhiteScore)
++            if (BlackArea + Komi > WhiteArea)
+             {
+                 return Color.Black;
+             }
+ 
+-            if (BlackArea < WhiteScore)
++            if (BlackArea + Komi < WhiteArea)
+             {
+                 return Color.White;
+             }
+@@ -63,8 +63,8 @@ public sealed record ScoreResult
+     }
+ 
+     /// <summary>Whether both scores are equal.</summary>
+-    public bool IsDraw => BlackArea == WhiteScore;
++    public bool IsDraw => BlackArea + Komi == WhiteArea;
+ 
+     /// <summary>The absolute difference between the two scores.</summary>
+-    public decimal Margin => Math.Abs(BlackArea - WhiteScore);
++    public decimal Margin => Math.Abs(BlackArea + Komi - WhiteArea);
+ }

@@ -1,0 +1,159 @@
+# Defect 2: liberties are kept as one entry per (stone, empty neighbour) pair and filling a point removes one entry, so a shared liberty stays stale and a capture is missed.
+diff --git a/src/GoEngine.Core/ChainTracker.cs b/src/GoEngine.Core/ChainTracker.cs
+index 4b77f1a..d0eeea5 100644
+--- a/src/GoEngine.Core/ChainTracker.cs
++++ b/src/GoEngine.Core/ChainTracker.cs
+@@ -23,9 +23,9 @@ internal sealed class ChainTracker
+     // without scanning the board. Two rings merge by swapping one successor in each.
+     private readonly int[] _next;
+ 
+-    // Liberty set of the chain; only non-null at a root. A set, not a counter, because one empty
+-    // point can touch the same chain from several sides and must count once.
+-    private readonly HashSet<int>?[] _liberties;
++    // Liberties of the chain, one entry per stone and empty neighbour; only non-null at a root.
++    // Filling a point removes its entry for the stone that touched it.
++    private readonly List<int>?[] _liberties;
+ 
+     // Zobrist hash of the coloring, in a one-slot array because the journal records array writes. Changed only
+     // by SetPoint, together with the board point, so it always equals the hash from scratch of the coloring.
+@@ -63,7 +63,7 @@ internal sealed class ChainTracker
+         _parent = new int[count];
+         _stoneCount = new int[count];
+         _next = new int[count];
+-        _liberties = new HashSet<int>?[count];
++        _liberties = new List<int>?[count];
+     }
+ 
+     // Read-only, so no caller can change a color behind the chain bookkeeping.
+@@ -92,7 +92,7 @@ internal sealed class ChainTracker
+             if (state == PointState.Empty)
+             {
+                 // Into the current root's set: after a union the new stone's own set is dropped.
+-                _journal.Add(LibertySet(root), n);
++                _journal.Append(LibertySet(root), n);
+             }
+             else if (state == own)
+             {
+@@ -206,7 +206,7 @@ internal sealed class ChainTracker
+             {
+                 if (_board[n] != PointState.Empty)
+                 {
+-                    _journal.Add(LibertySet(Root(n)), current);
++                    _journal.Append(LibertySet(Root(n)), current);
+                 }
+             }
+ 
+@@ -228,11 +228,10 @@ internal sealed class ChainTracker
+         _journal.Set(_parent, small, large);
+         _journal.Set(_stoneCount, large, _stoneCount[large] + _stoneCount[small]);
+ 
+-        // Point by point instead of UnionWith, so only the points the large set lacked are recorded.
+-        HashSet<int> largeSet = LibertySet(large);
++        List<int> largeSet = LibertySet(large);
+         foreach (int liberty in LibertySet(small))
+         {
+-            _journal.Add(largeSet, liberty);
++            _journal.Append(largeSet, liberty);
+         }
+ 
+         _journal.Set(_liberties, small, null);
+@@ -254,7 +253,7 @@ internal sealed class ChainTracker
+     }
+ 
+     // Every caller passes a root, which always has a set; a null here means corrupted bookkeeping.
+-    private HashSet<int> LibertySet(int root)
++    private List<int> LibertySet(int root)
+     {
+         return _liberties[root] ?? throw new InvalidOperationException($"Point {root} has no liberty set.");
+     }
+diff --git a/src/GoEngine.Core/MoveJournal.cs b/src/GoEngine.Core/MoveJournal.cs
+index 2ba0908..9a3a664 100644
+--- a/src/GoEngine.Core/MoveJournal.cs
++++ b/src/GoEngine.Core/MoveJournal.cs
+@@ -5,7 +5,7 @@ namespace GoEngine.Core;
+ // Undo log of every write made during moves: each helper records where the write goes and the old
+ // value first, then writes, so rolling back to a mark restores the exact earlier state, stale
+ // entries included. A rejected move and an undo are the same operation: roll back to a mark.
+-// Liberty sets are journaled one added or removed point at a time, not as whole-set copies, so a
++// Liberty lists are journaled one added or removed entry at a time, not as whole-list copies, so a
+ // move costs entries in proportion to the points it touches.
+ internal sealed class MoveJournal
+ {
+@@ -17,7 +17,6 @@ internal sealed class MoveJournal
+         Long,
+         Point,
+         Slot,
+-        Added,
+         Removed,
+         Appended,
+     }
+@@ -55,10 +54,7 @@ internal sealed class MoveJournal
+                     ((Board)e.Target)[e.Index] = (PointState)e.OldValue;
+                     break;
+                 case Kind.Slot:
+-                    ((HashSet<int>?[])e.Target)[e.Index] = e.OldSet;
+-                    break;
+-                case Kind.Added:
+-                    ((HashSet<int>)e.Target).Remove(e.Index);
++                    ((List<int>?[])e.Target)[e.Index] = e.OldSet;
+                     break;
+                 case Kind.Appended:
+                     // Entries are undone newest first, so the item this entry appended is still the last.
+@@ -66,7 +62,7 @@ internal sealed class MoveJournal
+                     list.RemoveAt(list.Count - 1);
+                     break;
+                 default:
+-                    ((HashSet<int>)e.Target).Add(e.Index);
++                    ((List<int>)e.Target).Insert((int)e.OldValue, e.Index);
+                     break;
+             }
+         }
+@@ -93,38 +89,31 @@ internal sealed class MoveJournal
+         board[index] = value;
+     }
+ 
+-    public void Set(HashSet<int>?[] slots, int index, HashSet<int>? value)
++    public void Set(List<int>?[] slots, int index, List<int>? value)
+     {
+         _entries.Add(new Entry(Kind.Slot, slots, index, 0, slots[index]));
+         slots[index] = value;
+     }
+ 
+-    // Only an effective add is recorded: undoing an add that changed nothing would remove a point
+-    // the set already had.
+-    public void Add(HashSet<int> set, int value)
+-    {
+-        if (set.Add(value))
+-        {
+-            _entries.Add(new Entry(Kind.Added, set, value, 0, null));
+-        }
+-    }
+-
+-    public void Remove(HashSet<int> set, int value)
++    // Removes one occurrence; OldValue keeps its position so undo puts it back in place.
++    public void Remove(List<int> list, int value)
+     {
+-        if (set.Remove(value))
++        int at = list.IndexOf(value);
++        if (at >= 0)
+         {
+-            _entries.Add(new Entry(Kind.Removed, set, value, 0, null));
++            list.RemoveAt(at);
++            _entries.Add(new Entry(Kind.Removed, list, value, (ulong)at, null));
+         }
+     }
+ 
+-    // For the superko history's colorings per hash.
++    // For liberty lists and the superko history's colorings per hash.
+     public void Append<T>(List<T> list, T item)
+     {
+         list.Add(item);
+         _entries.Add(new Entry(Kind.Appended, list, 0, 0, null));
+     }
+ 
+-    // Index is the array index, or the point added to or removed from a set. OldValue is 64-bit to hold the
++    // Index is the array index, or the point removed from a liberty list. OldValue is 64-bit to hold the
+     // hash; an int is stored sign-extended and the cast back to int restores it exactly.
+-    private readonly record struct Entry(Kind Kind, object Target, int Index, ulong OldValue, HashSet<int>? OldSet);
++    private readonly record struct Entry(Kind Kind, object Target, int Index, ulong OldValue, List<int>? OldSet);
+ }
