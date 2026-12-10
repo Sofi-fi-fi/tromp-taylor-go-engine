@@ -7,6 +7,12 @@ namespace GoEngine.Core;
 /// </remarks>
 public static class DeadStoneMarker
 {
+    /// <summary>Throws exactly what <see cref="Score"/> throws for the same arguments, without scoring.</summary>
+    public static void Validate(RuleSet rules, PositionSnapshot position, IReadOnlyCollection<Point> deadStones)
+    {
+        throw new NotImplementedException();
+    }
+
     /// <summary>Scores <paramref name="position"/> with the chains of <paramref name="deadStones"/> removed.</summary>
     /// <param name="rules">Its <see cref="RuleSet.Size"/> equals the size of <paramref name="position"/>; its komi is used.</param>
     /// <param name="position">The position to score; not changed.</param>
