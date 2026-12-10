@@ -11,8 +11,11 @@ public sealed class GameRecord : IEquatable<GameRecord>
 {
     /// <param name="rules">The rules of the game.</param>
     /// <param name="moves">Moves with a defined color and, unless a pass, a point on the board.</param>
-    /// <exception cref="ArgumentOutOfRangeException">A move breaks these rules.</exception>
-    public GameRecord(RuleSet rules, IEnumerable<GameMove> moves)
+    /// <param name="handicap">
+    /// <c>0</c> for none, otherwise a stone count <see cref="Core.Handicap.FixedPoints"/> accepts for the board size.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A move or the handicap breaks these rules.</exception>
+    public GameRecord(RuleSet rules, IEnumerable<GameMove> moves, int handicap = 0)
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(moves);
@@ -35,6 +38,7 @@ public sealed class GameRecord : IEquatable<GameRecord>
 
         Rules = rules;
         Moves = Array.AsReadOnly(copy);
+        _ = handicap;
     }
 
     /// <summary>The rules of the game.</summary>
@@ -42,6 +46,15 @@ public sealed class GameRecord : IEquatable<GameRecord>
 
     /// <summary>The moves in playing order.</summary>
     public IReadOnlyList<GameMove> Moves { get; }
+
+    /// <summary>Fixed handicap stones placed before the first move; <c>0</c> for none.</summary>
+    public int Handicap => throw new NotImplementedException();
+
+    /// <summary>A new game for <see cref="Rules"/>, or its handicap position loaded, ready for <see cref="Replay"/>.</summary>
+    public IGoEngine CreateEngine(IGoEngineFactory factory)
+    {
+        throw new NotImplementedException();
+    }
 
     /// <summary>
     /// Plays every move with its own color on <paramref name="engine"/>, stopping after the first
