@@ -2,7 +2,7 @@ using GoEngine.Core;
 
 namespace GoEngine.Sgf;
 
-/// <summary>A game as SGF stores it: the rules and the moves of the main line, compared by value.</summary>
+/// <summary>A game as SGF stores it: the rules, the fixed handicap and the moves of the main line, compared by value.</summary>
 /// <remarks>
 /// Moves are not checked against the rules (occupied points, superko): <see cref="Replay"/> lets
 /// the engine judge them. A class, not a positional record, which would compare the move list by reference.
@@ -11,8 +11,11 @@ public sealed class GameRecord : IEquatable<GameRecord>
 {
     /// <param name="rules">The rules of the game.</param>
     /// <param name="moves">Moves with a defined color and, unless a pass, a point on the board.</param>
-    /// <exception cref="ArgumentOutOfRangeException">A move breaks these rules.</exception>
-    public GameRecord(RuleSet rules, IEnumerable<GameMove> moves)
+    /// <param name="handicap">
+    /// <c>0</c> for none, otherwise a stone count <see cref="Core.Handicap.FixedPoints"/> accepts for the board size.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A move or the handicap breaks these rules.</exception>
+    public GameRecord(RuleSet rules, IEnumerable<GameMove> moves, int handicap = 0)
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(moves);
@@ -33,8 +36,22 @@ public sealed class GameRecord : IEquatable<GameRecord>
             }
         }
 
+        if (handicap != 0)
+        {
+            try
+            {
+                _ = Core.Handicap.FixedPoints(rules.Size, handicap);
+            }
+            catch (ArgumentOutOfRangeException e)
+            {
+                // A record that cannot be written or replayed must not exist; the caller's argument is named.
+                throw new ArgumentOutOfRangeException(nameof(handicap), handicap, e.Message);
+            }
+        }
+
         Rules = rules;
         Moves = Array.AsReadOnly(copy);
+        Handicap = handicap;
     }
 
     /// <summary>The rules of the game.</summary>
@@ -42,6 +59,20 @@ public sealed class GameRecord : IEquatable<GameRecord>
 
     /// <summary>The moves in playing order.</summary>
     public IReadOnlyList<GameMove> Moves { get; }
+
+    /// <summary>Fixed handicap stones placed before the first move; <c>0</c> for none.</summary>
+    public int Handicap { get; }
+
+    /// <summary>A new game for <see cref="Rules"/>, or its handicap position loaded, ready for <see cref="Replay"/>.</summary>
+    public IGoEngine CreateEngine(IGoEngineFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+
+        // Loaded, so the handicap position is the engine's first superko entry and Undo stops there.
+        return Handicap == 0
+            ? factory.NewGame(Rules)
+            : factory.Load(Rules, Core.Handicap.CreatePosition(Rules, Handicap));
+    }
 
     /// <summary>
     /// Plays every move with its own color on <paramref name="engine"/>, stopping after the first
@@ -76,7 +107,10 @@ public sealed class GameRecord : IEquatable<GameRecord>
     /// <inheritdoc/>
     public bool Equals(GameRecord? other)
     {
-        return other is not null && Rules.Equals(other.Rules) && Moves.SequenceEqual(other.Moves);
+        return other is not null
+            && Rules.Equals(other.Rules)
+            && Handicap == other.Handicap
+            && Moves.SequenceEqual(other.Moves);
     }
 
     /// <inheritdoc/>
@@ -90,6 +124,7 @@ public sealed class GameRecord : IEquatable<GameRecord>
     {
         var hash = new HashCode();
         hash.Add(Rules);
+        hash.Add(Handicap);
         foreach (GameMove move in Moves)
         {
             hash.Add(move);

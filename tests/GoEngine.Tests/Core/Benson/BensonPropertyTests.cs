@@ -57,10 +57,10 @@ public class BensonPropertyTests
             foreach (Color color in Colors)
             {
                 IReadOnlySet<Point> original = BensonAnalyzer.PassAliveStones(position, color);
-                for (int symmetry = 0; symmetry < SymmetryCount; symmetry++)
+                foreach (BoardSymmetry symmetry in BoardSymmetry.All)
                 {
-                    Point[] expected = Sorted(original.Select(p => Transform(symmetry, position.Size, p)));
-                    Assert.Equal(expected, Sorted(BensonAnalyzer.PassAliveStones(Transform(symmetry, position), color)));
+                    Point[] expected = Sorted(original.Select(p => symmetry.Apply(p, position.Size)));
+                    Assert.Equal(expected, Sorted(BensonAnalyzer.PassAliveStones(symmetry.Apply(position), color)));
                 }
             }
 
@@ -78,7 +78,7 @@ public class BensonPropertyTests
             {
                 Assert.Equal(
                     Sorted(BensonAnalyzer.PassAliveStones(position, color)),
-                    Sorted(BensonAnalyzer.PassAliveStones(SwapColors(position), color.Opposite())));
+                    Sorted(BensonAnalyzer.PassAliveStones(ColorSwap.Apply(position), color.Opposite())));
             }
 
             return true.ToProperty();

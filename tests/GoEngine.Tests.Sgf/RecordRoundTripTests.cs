@@ -34,9 +34,9 @@ public class RecordRoundTripTests
         });
     }
 
-    // The generator must reach trailing-zero komi, passes and occupied points; sampled with the fixed seed.
+    // The generator must reach trailing-zero komi, passes, occupied points and handicap; sampled with the fixed seed.
     [Fact]
-    public void Generator_ProducesTrailingZeroKomiPassesAndRepeatedPoints()
+    public void Generator_ProducesTrailingZeroKomiPassesRepeatedPointsAndHandicap()
     {
         GameRecord[] samples = Gen.Sample(RecordGenerators.Record, 100, new Rnd(FixedSeed.Seed, FixedSeed.Gamma), 100);
 
@@ -46,6 +46,8 @@ public class RecordRoundTripTests
         Assert.Contains(samples, r => r.Moves.Where(m => m.Point is not null).GroupBy(m => m.Point).Any(g => g.Count() > 1));
         Assert.Contains(samples, r => r.Rules.AllowSuicide);
         Assert.Contains(samples, r => r.Rules.Size == RuleSet.MaxSize);
+        Assert.Contains(samples, r => r.Handicap == 2);
+        Assert.Contains(samples, r => r.Handicap == 9);
     }
 
     // SGF4 (design §5): replaying a game from SGF gives the same position as playing it by hand.
