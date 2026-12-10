@@ -32,14 +32,7 @@ public static class DeadStoneMarker
         // touches an engine or the snapshot.
         ChainTracker tracker = new(position.Size);
         BoardView board = tracker.Board;
-        for (int i = 0; i < board.PointCount; i++)
-        {
-            PointState state = position[board.PointAt(i)];
-            if (state != PointState.Empty)
-            {
-                tracker.Place(i, state == PointState.Black ? Color.Black : Color.White);
-            }
-        }
+        tracker.Load(position);
 
         // The whole set first, so a chain is judged whole however its stones are spread over the collection;
         // then the points in collection order, so the message names the first bad one.

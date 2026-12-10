@@ -114,23 +114,11 @@ internal static class BensonAnalyzer
     private static ChainTracker Load(PositionSnapshot position)
     {
         ChainTracker tracker = new(position.Size);
-        BoardView board = tracker.Board;
-        for (int i = 0; i < board.PointCount; i++)
+        tracker.Load(position);
+        if (tracker.FirstChainWithoutLiberties() is int dead)
         {
-            PointState state = position[board.PointAt(i)];
-            if (state != PointState.Empty)
-            {
-                tracker.Place(i, state == PointState.Black ? Color.Black : Color.White);
-            }
-        }
-
-        for (int i = 0; i < board.PointCount; i++)
-        {
-            if (board[i] != PointState.Empty && tracker.LibertyCount(i) == 0)
-            {
-                Point p = board.PointAt(i);
-                throw new ArgumentException($"The chain at ({p.X}, {p.Y}) has no liberties.", nameof(position));
-            }
+            Point p = tracker.Board.PointAt(dead);
+            throw new ArgumentException($"The chain at ({p.X}, {p.Y}) has no liberties.", nameof(position));
         }
 
         return tracker;
