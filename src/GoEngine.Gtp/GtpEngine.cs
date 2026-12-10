@@ -60,6 +60,7 @@ internal sealed class GtpEngine
         Register("play", 2, args => Play(args[0], args[1]));
         Register("genmove", 1, args => GenMove(args[0]));
         Register("undo", 0, _ => _game.Undo() ? GtpResponse.Success("") : GtpResponse.Failure("cannot undo"));
+        Register("fixed_handicap", 1, args => FixedHandicap(args[0]));
         Register("final_score", 0, _ => GtpResponse.Success(FinalScore()));
         Register("showboard", 0, _ => GtpResponse.Success(ShowBoard()));
     }
@@ -125,6 +126,56 @@ internal sealed class GtpEngine
     {
         _game = _factory.NewGame(RuleSet.Create(_size));
         return GtpResponse.Success("");
+    }
+
+    private GtpResponse FixedHandicap(string argument)
+    {
+        if (!int.TryParse(argument, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int stones))
+        {
+            return GtpResponse.Failure("syntax error");
+        }
+
+        // Spec 6.3.2: only valid on an empty board. The board decides, not the history: after play and undo
+        // nothing is on it.
+        if (!IsEmpty(_game.Snapshot()))
+        {
+            return GtpResponse.Failure("board not empty");
+        }
+
+        RuleSet rules = RuleSet.Create(_size);
+        PositionSnapshot position;
+        try
+        {
+            // Core's table is the only one; it also rejects sizes other than 9, 13 and 19, which the spec
+            // allows but design §3 does not. "invalid number of stones" is the only spec message that fits.
+            position = Handicap.CreatePosition(rules, stones);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return GtpResponse.Failure("invalid number of stones");
+        }
+
+        // Loading makes the handicap the first history entry, not a move (spec: not in the move history), so
+        // undo stops at it; White moves next. Komi stays the adapter's.
+        _game = _factory.Load(rules, position);
+        return GtpResponse.Success(string.Join(' ', Handicap.FixedPoints(_size, stones)
+            .Select(point => GtpCoordinates.FormatVertex(point, _size))));
+    }
+
+    private static bool IsEmpty(PositionSnapshot position)
+    {
+        for (int y = 0; y < position.Size; y++)
+        {
+            for (int x = 0; x < position.Size; x++)
+            {
+                if (position[new Point(x, y)] != PointState.Empty)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private GtpResponse Komi(string argument)
