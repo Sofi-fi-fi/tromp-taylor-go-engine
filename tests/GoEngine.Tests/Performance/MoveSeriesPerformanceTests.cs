@@ -22,12 +22,15 @@ public class MoveSeriesPerformanceTests(ITestOutputHelper output)
 
         Measured[] measured = Measurement.Measure(s9.Benchmark, s13.Benchmark, s19.Benchmark);
 
-        // 3, not design §6's 2: each accepted move copies the coloring into the superko history (hash then confirm,
-        // decisions §8.1), a deliberate O(N^2) term, so the correct ratio is about 2. Defect 16 adds a full-board flood
-        // fill per move, which approaches (19/9)^2 = 4.5.
+        // 2.5, not design §6's 2: each accepted move copies the coloring into the superko history (hash then confirm,
+        // decisions §8.1), a deliberate O(N^2) term; correct code measured 1.66-1.79. Defect 16 (a full-board flood fill
+        // per move) measured 3.5-3.9, short of (19/9)^2 = 4.5 because the fixed per-move costs, the coloring copy
+        // included, grow with the board too. 2.5 leaves about 1.4x on both sides.
         Measured t9 = s9.PerMove(measured[0]);
-        Measurement.AssertRatioAtMost(output, "Core move t(13)/t(9)", s13.PerMove(measured[1]), t9, 3);
-        Measurement.AssertRatioAtMost(output, "Core move t(19)/t(9)", s19.PerMove(measured[2]), t9, 3);
+
+        // 19x19 first, so its ratio, the one design §6 sets, is printed even when 13x13 fails.
+        Measurement.AssertRatioAtMost(output, "Core move t(19)/t(9)", s19.PerMove(measured[2]), t9, 2.5);
+        Measurement.AssertRatioAtMost(output, "Core move t(13)/t(9)", s13.PerMove(measured[1]), t9, 2.5);
     }
 
     [Fact]

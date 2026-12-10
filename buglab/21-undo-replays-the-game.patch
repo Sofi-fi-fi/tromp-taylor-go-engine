@@ -1,0 +1,56 @@
+# Defect 21: Undo rolls back to the start of the game and replays every move but the last, so its work grows with the game.
+# filter: FullyQualifiedName~UndoWorkTests
+diff --git a/src/GoEngine.Core/GoGame.cs b/src/GoEngine.Core/GoGame.cs
+index b2967b9..3205eda 100644
+--- a/src/GoEngine.Core/GoGame.cs
++++ b/src/GoEngine.Core/GoGame.cs
+@@ -15,6 +15,7 @@ public sealed class GoGame : IGoEngine
+     // Journal marks taken before each accepted Play or Pass; Undo rolls back to the latest. Empty after
+     // loading, so Undo stops at the loaded position.
+     private readonly Stack<int> _undoMarks = new();
++    private readonly List<(Point? Point, Color Color)> _played = [];
+ 
+     // The constructors stay internal: GoGameFactory is the one public way in, so callers depend on the
+     // IGoEngineFactory contract only.
+@@ -120,6 +121,7 @@ public sealed class GoGame : IGoEngine
+         if (result.IsOk)
+         {
+             _undoMarks.Push(mark);
++            _played.Add((point, color));
+         }
+         else
+         {
+@@ -146,6 +148,7 @@ public sealed class GoGame : IGoEngine
+ 
+         _undoMarks.Push(_journal.Mark());
+         _state.RecordPass(color);
++        _played.Add((null, color));
+         return MoveResult.Success(0);
+     }
+ 
+@@ -157,7 +160,24 @@ public sealed class GoGame : IGoEngine
+             return false;
+         }
+ 
+-        _journal.RollbackTo(_undoMarks.Pop());
++        // Back to the start of the game and replay every move but the last.
++        (Point? Point, Color Color)[] replay = [.. _played.Take(_played.Count - 1)];
++        int last = _undoMarks.Pop();
++        _journal.RollbackTo(_undoMarks.Count == 0 ? last : _undoMarks.Last());
++        _undoMarks.Clear();
++        _played.Clear();
++        foreach ((Point? point, Color color) in replay)
++        {
++            if (point is Point p)
++            {
++                Play(p, color);
++            }
++            else
++            {
++                Pass(color);
++            }
++        }
++
+         return true;
+     }
+ 
