@@ -137,6 +137,7 @@ public class GtpPlayTests
     [Theory]
     [InlineData("i5")]
     [InlineData("a0")]
+    [InlineData("a01")]
     [InlineData("a26")]
     [InlineData("aa1")]
     [InlineData("a")]

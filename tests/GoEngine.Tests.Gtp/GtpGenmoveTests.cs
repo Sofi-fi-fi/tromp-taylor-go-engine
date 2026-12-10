@@ -85,6 +85,27 @@ public class GtpGenmoveTests
     }
 
     [Fact]
+    public void Genmove_RejectedCandidates_AreSkippedUntilAMoveIsAccepted()
+    {
+        // Black fills the board; White's candidates are then Black's eyes, where most moves are suicide.
+        var session = new GtpSession();
+        session.Setup("play b a2", "play b b1");
+        while (Move(session, "b") != "pass")
+        {
+        }
+
+        int before = session.Factory.Moves.Count;
+        string response = Move(session, "w");
+
+        var attempts = session.Factory.Moves.Skip(before).ToList();
+        Assert.All(attempts, attempt => Assert.Equal(Color.White, attempt.Color));
+        Assert.Contains(attempts, attempt => attempt.Status == MoveStatus.Suicide);
+        Assert.All(attempts[..^1], attempt => Assert.NotEqual(MoveStatus.Ok, attempt.Status));
+        Assert.Equal(MoveStatus.Ok, attempts[^1].Status);
+        Assert.Equal(response, attempts[^1].Point is Point point ? Vertex(point, 9) : "pass");
+    }
+
+    [Fact]
     public void Genmove_GameOver_AnswersPassAndPlaysNothing()
     {
         // genmove never fails (spec 6.3.3); after two passes no move can be played, so it answers pass.
