@@ -18,6 +18,8 @@ implemented.
 9. [Area scoring](#9-area-scoring)
 10. [SGF layer](#10-sgf-layer)
 11. [Benson's algorithm](#11-bensons-algorithm)
+12. [Dead stone marking](#12-dead-stone-marking)
+13. [Fixed handicap](#13-fixed-handicap)
 
 ## 1. Move journal and place-and-rollback
 
@@ -475,6 +477,32 @@ target]
 move the number would make the code less direct for no change in behaviour; coverage is 100% of lines and
 99.6% of branches without it.
 
+### 10.8 Handicap games
+
+**Decision.** This adds to §10.6 and replaces only its "Unsupported content" rule for `HA` and `AB`.
+`GameRecord` holds a handicap count (`0` = none; otherwise one `Handicap.FixedPoints` accepts for the size,
+else `ArgumentOutOfRangeException`), compared by `Equals`. `ToRecord` accepts `HA[n]` only together with
+`AB` in the root, and only when the `AB` points, as a set, are exactly `Handicap.FixedPoints(size, n)`.
+Everything else stays a mapping error: `AB` without `HA`, `HA` without `AB`, other `AB` points, `HA` the
+fixed placement does not accept (wrapped as for `RuleSet`), `HA`/`AB` outside the root, `AW`, `AE` and `PL`
+anywhere, a compressed point list such as `AB[dp:pd]`, and setup with a move in one node. `ToTree` writes
+`HA[n]` and the `AB` points in placement order after `KM`. `GameRecord.CreateEngine(factory)` returns a new
+game, or the handicap position loaded through `IGoEngineFactory.Load`; `Replay` is unchanged. Round trip
+(SGF1) and replay (SGF4) cover handicap games. [§1 Nice to have; §3 Handicap; §5 SGF1, SGF4]
+
+**Why.**
+- **Count, not position:** a handicap game is fully described by its rules and stone count, so
+  `GameRecord` stays a record of moves; free placement would need a position, which it cannot hold.
+- **As a set:** FF[4] does not order point lists; other programs write handicap stones in other orders.
+- **Compressed lists:** fixed handicap points are never a rectangle, so `[aa:cc]` support would only add
+  code for files this mapper rejects anyway.
+- **Setup with a move:** FF[4] forbids mixing setup and move properties in one node; reading one of them
+  first would be a guess.
+- **Orientation:** SGF rows count from the top, so the 19×19 two-stone handicap D4 Q16 is `AB[dp][pd]`; a
+  test checks this text, because `AB[dd][pp]`, the other diagonal, is just as plausible a mistake.
+- **Loaded, not played:** loading makes the handicap position the first superko entry and the bottom of
+  `Undo` (§13).
+
 ## 11. Benson's algorithm
 
 **Refines:** design.md §1 "Project scope" (Nice to have: Benson's algorithm), §2 "Domain" (Terms:
@@ -579,3 +607,104 @@ opponent places stones. [§2 Terms: Unconditionally alive chain; §5 Benson row]
 **Why.** That is Benson's definition and what the theorem characterizes. Design.md §5 says "any sequence of
 the opponent's moves"; with the owner passing, every such sequence is one the oracle searches, so the
 wording is met in this sense. Moves by the owner are not tested.
+
+## 12. Dead stone marking
+
+**Refines:** design.md §1 "Project scope" (Nice to have: manual dead stone marking), §3 "Rule decisions"
+(Dead stone marking via GTP; Dead stones), §4 "Architecture" (Main Core types: DeadStoneMarker) and §5
+"Invariants and properties" (Marking rows).
+
+### 12.1 A static scorer on a snapshot
+
+**Decision.** `DeadStoneMarker.Score(RuleSet, PositionSnapshot, IReadOnlyCollection<Point>)` is public
+and static. It loads the coloring into its own `ChainTracker`, removes the marked chains with
+`RemoveChain` and scores with `AreaScorer`, using the rules' komi. [§4 DeadStoneMarker]
+
+**Why.** On a snapshot it works for any engine's position, so the GTP adapter and the Reference
+differential use one entry point. Chains and scoring come from the existing code (§5, §9.1): marking adds
+removal only, not a second chain or scoring rule. The snapshot is not changed (immutable, and a test checks).
+
+### 12.2 Validation
+
+**Decision.** `ArgumentNullException` for a null argument. `ArgumentException` (`position`) when the rules'
+size differs from the position's. `ArgumentException` (`deadStones`) for a point off the board, an empty
+point, or a chain only partly in the collection; the message names the first bad point in collection
+order. Whole chains are judged against the whole collection, so a chain's stones may be spread over it.
+Duplicates are ignored; an empty collection gives the ordinary area score. [§5 Marking: "Marking applies to
+a whole chain; mixed or empty marking is rejected"]
+
+**Why.** Tromp-Taylor comment 8: players remove dead stones by agreement, which acts on chains, so a partial
+marking is a mistake to report, not to complete silently. Naming the first bad point in the caller's order
+makes the message predictable.
+
+### 12.3 Not captures
+
+**Decision.** The removed stones do not change any removed-stone counter (see §4). [§2 Terms]
+
+**Why.** They are removed by agreement, not by a move, and area scoring counts the board only (§9.3).
+
+### 12.4 Tested against the Reference on a cleared board
+
+**Decision.** A seeded property plays random games through Core (sizes 2–9, both suicide rules), marks each
+chain dead with probability ½, and compares `DeadStoneMarker.Score` with the Reference's `Score()` on the
+position with those chains physically removed. Further properties: SC1, the 8 symmetries (marked points
+transformed) and the color swap. [§5 Marking: differential row; §5 Scoring rows]
+
+**Why.** The design states the property as "equals scoring the board from which these stones have been
+physically removed"; the Reference shares no chain or scoring code with Core.
+
+### 12.5 One more load loop
+
+**Decision.** The loop that places the snapshot's stones on a `ChainTracker` repeats the one in
+`BensonAnalyzer` (§11.2); it is left as is, an open question together with Benson's. [§4]
+
+**Why.** Sharing it would mean a new internal helper used by two features that are otherwise independent;
+it is a few lines with no rule of its own.
+
+## 13. Fixed handicap
+
+**Refines:** design.md §1 "Project scope" (Nice to have: handicap), §2 "Domain" (Terms: Handicap), §3
+"Rule decisions" (Handicap), §4 "Architecture" (Main Core types: Handicap) and §5 "Invariants and properties"
+(Handicap row).
+
+### 13.1 The GTP v2 table
+
+**Decision.** `Handicap.FixedPoints(size, stones)` returns the points of GTP v2 §4.1.1 `fixed_handicap` in
+its order: on 19×19 D4 Q16 D16 Q4, then D10 Q10, K4 K16, and the centre K10 for 5, 7 and 9 stones. 13×13
+and 9×9 mirror 19×19 with the edge stones on the 4th and the 3rd line. Sizes other than 9, 13 and 19 and
+stone counts outside 2–9 give `ArgumentOutOfRangeException`, the size checked first. The tests write the
+table out as GTP vertices, converted in the test project. [§3 Handicap; §5 Handicap row]
+
+**Why.** GTP is the protocol the engine speaks, and its table is the most widely implemented fixed
+placement. The design limits handicap to the standard sizes; GTP's own rules for other sizes (odd sizes from
+7, even sizes up to 4 stones) are not needed.
+
+### 13.2 Orientation
+
+**Decision.** GTP rows count from the bottom and `Point.Y = 0` is the top row (as `Point`, `Diagram.Parse`
+and the SGF mapper agree), so `Y = size − row`. Tests check that 2 and 3 stones lie on the
+lower-left-to-upper-right diagonal and change under a vertical flip, while 4 to 9 stones do not. [§5
+Handicap row]
+
+**Why.** The pattern looks symmetric, which would make the orientation irrelevant; that holds only from 4
+stones. D4 Q16 and D16 Q4 differ as point sets, and GTP's `fixed_handicap` must answer D4 Q16.
+
+### 13.3 The centre for 5, 7 and 9 only
+
+**Decision.** The centre is part of the placement exactly for 5, 7 and 9 stones. [§5 Handicap row]
+
+**Why.** GTP places 3 stones on three corners (D4 Q16 D16); "centre for every odd count" is wrong at 3. A
+test catches that rule.
+
+### 13.4 The position: White to move, loaded
+
+**Decision.** `Handicap.CreatePosition(rules, stones)` gives Black stones on the fixed points, White to move,
+0 passes and 0 removed stones; a size the placement does not accept is reported against `rules`. Loaded
+through `IGoEngineFactory.Load`, it is the first superko entry: `Undo` right after loading returns false,
+and after a move it returns to exactly this state. [§3 Handicap; §5 Handicap row: "after the handicap White
+moves first"; §3 IGoEngineFactory]
+
+**Why.** Black places the handicap instead of a first move. Loading already makes a position the bottom of
+`Undo` and the first history entry (§3, §8.4). That the position cannot be recreated by play is not tested
+with moves: every capture leaves the capturing stones and the handicap stones enclose nothing, so no game
+reaches it again; a Core-internal test reads the superko history instead.

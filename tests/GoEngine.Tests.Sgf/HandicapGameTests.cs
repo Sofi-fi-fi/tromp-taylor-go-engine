@@ -73,6 +73,15 @@ public class HandicapGameTests
     }
 
     [Theory]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd][])")]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd][tt])")]
+    public void ToRecord_PassValueInAb_Throws(string text)
+    {
+        // Catches: a pass value skipped, which leaves exactly the fixed points.
+        AssertMappingError(text);
+    }
+
+    [Theory]
     [InlineData("(;SZ[19]HA[2]AB[dp][pd];AB[aa])")]
     [InlineData("(;SZ[19];HA[2]AB[dp][pd])")]
     public void ToRecord_HandicapOutsideTheRoot_Throws(string text)

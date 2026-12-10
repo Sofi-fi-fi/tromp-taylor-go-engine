@@ -292,7 +292,7 @@ public class SgfGameMapperTests
     [InlineData("PL")]
     public void ToRecord_SetupOrHandicapInRoot_Throws(string identifier)
     {
-        // Setup positions and handicap are not supported yet.
+        // Free setup is not supported; HA and AB only together as a fixed handicap (HandicapGameTests).
         AssertMappingError($"(;SZ[9]{identifier}[aa])");
     }
 
