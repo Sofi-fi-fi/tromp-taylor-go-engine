@@ -11,6 +11,7 @@ public class GtpAdministrativeCommandTests
         "boardsize",
         "clear_board",
         "final_score",
+        "final_status_list",
         "fixed_handicap",
         "genmove",
         "known_command",
@@ -21,6 +22,9 @@ public class GtpAdministrativeCommandTests
         "protocol_version",
         "quit",
         "showboard",
+        "tt-clear_dead",
+        "tt-mark_dead",
+        "tt-unmark_dead",
         "undo",
         "version",
     ];
