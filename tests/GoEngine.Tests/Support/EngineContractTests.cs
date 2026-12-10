@@ -11,12 +11,12 @@ public abstract class EngineContractTests
 
     protected IGoEngine CreateEngine(RuleSet rules)
     {
-        return new CheckingEngine(Factory.NewGame(rules));
+        return new CheckingEngine(Factory.NewGame(rules), rules);
     }
 
     protected IGoEngine CreateEngine(RuleSet rules, PositionSnapshot position)
     {
-        return new CheckingEngine(Factory.Load(rules, position));
+        return new CheckingEngine(Factory.Load(rules, position), rules);
     }
 
     protected IGoEngine Load(params string[] rows)
