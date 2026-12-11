@@ -37,6 +37,8 @@ internal sealed class GtpEngine
     // the position drops them: a mark kept across a change could name an empty point or part of a chain.
     private readonly HashSet<Point> _dead = [];
 
+    internal int UnexpectedExceptions => throw new NotImplementedException();
+
     public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
     {
         ArgumentNullException.ThrowIfNull(factory);

@@ -12,6 +12,16 @@ internal static class GtpGenerators
         "genmove w", "undo", "final_score", "showboard", "quit",
     ];
 
+    // Commands that act on a finished or empty position, each with valid and invalid arguments.
+    private static readonly (string Name, string[] Args)[] ScoringCommands =
+    [
+        ("fixed_handicap", ["2", "5", "9", "1", "10", "x"]),
+        ("final_status_list", ["dead", "alive", "seki", "DEAD"]),
+        ("tt-mark_dead", ["e5", "d4", "a1", "pass", "t19", "x"]),
+        ("tt-unmark_dead", ["e5", "d4", "a1", "pass", "t19", "x"]),
+        ("tt-clear_dead", ["", "x"]),
+    ];
+
     private static readonly string[] Names =
     [
         "protocol_version", "name", "version", "known_command", "list_commands", "quit", "boardsize",
@@ -36,11 +46,17 @@ internal static class GtpGenerators
         from args in Gen.Elements(Words).ArrayOf(count)
         select string.Join(' ', args.Prepend(name));
 
+    public static Gen<string> ScoringCommand =>
+        from command in Gen.Elements(ScoringCommands)
+        from argument in Gen.Elements(command.Args)
+        select argument.Length == 0 ? command.Name : command.Name + " " + argument;
+
     public static Gen<string> Line =>
         from body in Gen.Frequency(
             (2, RawLine),
             (3, RandomCommand),
-            (3, Gen.Elements(ValidCommands)))
+            (3, Gen.Elements(ValidCommands)),
+            (1, ScoringCommand))
         from id in Gen.Frequency((1, Gen.Choose(0, 1000).Select(n => n + " ")), (2, Gen.Constant("")))
         from comment in Gen.Frequency((1, Gen.Elements("# note", "#", " # play b a1")), (4, Gen.Constant("")))
         select id + body + comment;

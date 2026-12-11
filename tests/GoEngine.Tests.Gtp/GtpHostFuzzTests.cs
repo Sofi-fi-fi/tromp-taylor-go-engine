@@ -17,7 +17,8 @@ public class GtpHostFuzzTests
             string input = string.Join('\n', lines);
             var output = new StringWriter();
 
-            new GtpHost(new GtpEngine(new GoGameFactory())).Run(new StringReader(input), output);
+            var engine = new GtpEngine(new GoGameFactory());
+            new GtpHost(engine).Run(new StringReader(input), output);
 
             List<GtpCommand> answered = AnsweredCommands(lines);
             string text = output.ToString();
@@ -30,6 +31,9 @@ public class GtpHostFuzzTests
                 Assert.True(response.StartsWith("=" + id, StringComparison.Ordinal)
                     || response.StartsWith("?" + id, StringComparison.Ordinal), response);
             }
+
+            // Every handler reports bad input with an error response, so a caught exception is a bug.
+            Assert.Equal(0, engine.UnexpectedExceptions);
         });
     }
 
@@ -48,6 +52,11 @@ public class GtpHostFuzzTests
         Assert.Contains(lines, line => GtpCommandParser.Parse(line) is null);
         Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "quit", Args.Count: 0 });
         Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "genmove", Args.Count: 1 });
+        Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "fixed_handicap", Args.Count: 1 });
+        Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "final_status_list", Args.Count: 1 });
+        Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "tt-mark_dead", Args.Count: 1 });
+        Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "tt-unmark_dead", Args.Count: 1 });
+        Assert.Contains(lines, line => GtpCommandParser.Parse(line) is { Name: "tt-clear_dead", Args.Count: 0 });
     }
 
     // The oracle: lines the parser does not skip, up to and including the first quit that succeeds.
