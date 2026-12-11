@@ -10,11 +10,6 @@ namespace GoEngine.Tests.Core.Chains;
 // Design §5: union-find chains and liberties equal a full flood fill (Reference).
 public class ChainDifferentialTests
 {
-    // 3x3 colourings without a liberty-less chain, counted by an independent brute-force script.
-    private const int ValidThreeByThreeColorings = 12675;
-
-    private static readonly PointState[] States = [PointState.Empty, PointState.Black, PointState.White];
-
     [SeededProperty]
     public Property RandomColoring_ChainsAndLibertiesMatchReference()
     {
@@ -38,13 +33,10 @@ public class ChainDifferentialTests
         PointState[] coloring = new PointState[size * size];
         int compared = 0;
 
-        for (int code = 0; code < 19683; code++)
+        int count = ColoringEnumeration.Count(size);
+        for (int code = 0; code < count; code++)
         {
-            for (int i = 0, rest = code; i < coloring.Length; i++, rest /= 3)
-            {
-                coloring[i] = States[rest % 3];
-            }
-
+            ColoringEnumeration.Decode(code, coloring);
             if (TryLoadReference(size, coloring, out IGoEngine? reference))
             {
                 AssertSameChains(size, coloring, reference);
@@ -53,7 +45,7 @@ public class ChainDifferentialTests
         }
 
         // Catches: a Reference that rejects valid colourings, which would silently shrink this test.
-        Assert.Equal(ValidThreeByThreeColorings, compared);
+        Assert.Equal(ColoringEnumeration.Legal3x3, compared);
     }
 
     // Empty points are weighted up on some boards so that fewer colourings are discarded.
