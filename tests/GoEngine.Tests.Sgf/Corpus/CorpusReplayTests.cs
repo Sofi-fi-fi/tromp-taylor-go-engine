@@ -112,6 +112,8 @@ public class CorpusReplayTests
             Assert.True(actual.IsOk, $"Move {i + 1} {move}: {actual.Status}.");
             Assert.True(reference.Snapshot().Equals(core.Snapshot()), $"Positions differ after move {i + 1} {move}.");
         }
+
+        Assert.Equal(reference.Score(), core.Score());
     }
 
     [Fact]
