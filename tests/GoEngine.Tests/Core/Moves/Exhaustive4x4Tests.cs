@@ -10,11 +10,16 @@ using Xunit.Sdk;
 
 namespace GoEngine.Tests.Core.Moves;
 
-// Every 4x4 coloring through LoadedPositionCheck, with suicide forbidden and allowed. EXHAUSTIVE_4X4_LIMIT=n runs
-// n codes spread evenly over the whole range (the first codes are mostly empty boards) and extrapolates the time.
+// 4x4 colorings through LoadedPositionCheck, with suicide forbidden and allowed. The full range takes hours, so by
+// default a sample of codes spread evenly over it (the first codes are mostly empty boards) runs and the time is
+// extrapolated; EXHAUSTIVE_4X4_LIMIT=n sets the sample size, and EXHAUSTIVE_4X4_LIMIT=all runs every code.
 public class Exhaustive4x4Tests(ITestOutputHelper output)
 {
     private const string LimitVariable = "EXHAUSTIVE_4X4_LIMIT";
+
+    private const string FullRange = "all";
+
+    private const int DefaultSample = 20_000;
 
     private const int Size = 4;
 
@@ -31,8 +36,7 @@ public class Exhaustive4x4Tests(ITestOutputHelper output)
     public void EveryMoveOnEveryLegalColoring_MatchesReference()
     {
         int count = ColoringEnumeration.Count(Size);
-        int? limit = ParseLimit(Environment.GetEnvironmentVariable(LimitVariable), count);
-        int runs = limit ?? count;
+        (int runs, bool full) = ParseLimit(Environment.GetEnvironmentVariable(LimitVariable), count);
         RuleSet forbidden = RuleSet.CreateForTests(Size, allowSuicide: false);
         RuleSet allowed = RuleSet.CreateForTests(Size, allowSuicide: true);
         ConcurrentBag<(int Code, string Message)> kept = [];
@@ -76,35 +80,65 @@ public class Exhaustive4x4Tests(ITestOutputHelper output)
 
         watch.Stop();
         output.WriteLine($"{runs} of {count} codes, {legal} legal colorings, {watch.Elapsed.TotalSeconds:F1} s on {Environment.ProcessorCount} logical cores.");
-        if (limit is not null)
+        if (!full)
         {
-            TimeSpan full = watch.Elapsed * ((double)count / runs);
-            output.WriteLine($"Extrapolated to all {count} codes: {full:d\\.hh\\:mm\\:ss}.");
+            TimeSpan extrapolated = watch.Elapsed * ((double)count / runs);
+            output.WriteLine($"A sample, not the full range: extrapolated to all {count} codes {extrapolated:d\\.hh\\:mm\\:ss}. "
+                + $"Set {LimitVariable}={FullRange} to run every code.");
         }
 
         Assert.True(
             failures == 0,
             $"{failures} comparisons differ; first by code:\n"
             + string.Join("\n", kept.OrderBy(f => f.Code).Take(ReportedFailures).Select(f => f.Message)));
-        if (limit is null)
+        if (full)
         {
             Assert.Equal(LegalColorings, legal);
         }
     }
 
-    // Null when the variable is unset; a malformed value throws, so a typo cannot silently start the full run.
-    private static int? ParseLimit(string? value, int count)
+    [Theory]
+    [InlineData(null, DefaultSample, false)]
+    [InlineData("", DefaultSample, false)]
+    [InlineData("2000", 2000, false)]
+    [InlineData("43046721", 43046721, false)]
+    [InlineData(FullRange, 43046721, true)]
+    public void ParseLimit_AcceptsUnsetNumberAndAll(string? value, int runs, bool full)
+    {
+        Assert.Equal((runs, full), ParseLimit(value, ColoringEnumeration.Count(Size)));
+    }
+
+    [Theory]
+    [InlineData("2k")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData(" 2000")]
+    [InlineData("43046722")]
+    [InlineData("ALL")]
+    public void ParseLimit_MalformedValue_Throws(string value)
+    {
+        Assert.Throws<InvalidOperationException>(() => ParseLimit(value, ColoringEnumeration.Count(Size)));
+    }
+
+    // Unset runs the default sample; a malformed value throws, so a typo can neither start the full run nor
+    // silently run the default.
+    private static (int Runs, bool Full) ParseLimit(string? value, int count)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return null;
+            return (DefaultSample, false);
+        }
+
+        if (value == FullRange)
+        {
+            return (count, true);
         }
 
         if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int limit) && limit > 0 && limit <= count)
         {
-            return limit;
+            return (limit, false);
         }
 
-        throw new InvalidOperationException($"{LimitVariable} must be an integer from 1 to {count}, got '{value}'.");
+        throw new InvalidOperationException($"{LimitVariable} must be '{FullRange}' or an integer from 1 to {count}, got '{value}'.");
     }
 }
