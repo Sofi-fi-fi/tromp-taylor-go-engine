@@ -54,8 +54,17 @@ public sealed class GameRecord : IEquatable<GameRecord>
         Handicap = handicap;
     }
 
+    /// <summary>A game that starts from <paramref name="setup"/>.</summary>
+    public GameRecord(RuleSet rules, PositionSnapshot setup, IEnumerable<GameMove> moves)
+    {
+        throw new NotImplementedException();
+    }
+
     /// <summary>The rules of the game.</summary>
     public RuleSet Rules { get; }
+
+    /// <summary>The start position.</summary>
+    public PositionSnapshot? Setup => throw new NotImplementedException();
 
     /// <summary>The moves in playing order.</summary>
     public IReadOnlyList<GameMove> Moves { get; }
