@@ -50,7 +50,7 @@ public class SuperkoDifferentialTests
     public void RandomGames_ProduceSuperkoAndSuicideRejections()
     {
         Rnd seed = new(SeededPropertyAttribute.Seed, SeededPropertyAttribute.Gamma);
-        RandomGame[] games = RandomGames.GamesWithStart(MaxSize).Sample(50, seed, SeededPropertyAttribute.DefaultMaxTest);
+        RandomGame[] games = RandomGames.GamesWithStart(MaxSize).Sample(SeededPropertyAttribute.DefaultMaxTest, seed, SeededPropertyAttribute.DefaultMaxTest);
         Dictionary<MoveStatus, int> counts = [];
         int loaded = 0;
         foreach (RandomGame game in games)
