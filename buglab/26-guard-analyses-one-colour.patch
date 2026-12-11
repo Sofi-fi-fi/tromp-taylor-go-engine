@@ -1,0 +1,14 @@
+# Defect 26 (DS1: only whole chains that are not pass-alive can be marked dead; a mixed, empty or pass-alive marking is rejected): the guard runs Benson's analysis for Black twice (a copy-paste slip), so a pass-alive White chain can be marked dead.
+diff --git a/src/GoEngine.Core/DeadStoneMarker.cs b/src/GoEngine.Core/DeadStoneMarker.cs
+index 9d1549f..aa25f24 100644
+--- a/src/GoEngine.Core/DeadStoneMarker.cs
++++ b/src/GoEngine.Core/DeadStoneMarker.cs
+@@ -96,7 +96,7 @@ public static class DeadStoneMarker
+         // the position as given, once per color, so one marked chain never makes another markable.
+         HashSet<Point> passAlive = deadStones.Count == 0
+             ? []
+-            : [.. BensonAnalyzer.PassAliveStones(position, Color.Black), .. BensonAnalyzer.PassAliveStones(position, Color.White)];
++            : [.. BensonAnalyzer.PassAliveStones(position, Color.Black), .. BensonAnalyzer.PassAliveStones(position, Color.Black)];
+ 
+         // The whole set first, so a chain is judged whole however its stones are spread over the collection;
+         // then the points in collection order, so the message names the first bad one.
