@@ -37,6 +37,14 @@ public class SuperkoDifferentialTests
         return Prop.ForAll(RandomGames.ArbitraryWithStart(MaxSize), game => Run(game, TestKeys.OneBit));
     }
 
+    // Heavy: boards up to 19x19, so games of up to 1083 actions; the fast suite keeps MaxSize.
+    [SeededProperty]
+    [Trait(TestCategory.Name, TestCategory.Heavy)]
+    public Property LongGamesOnLargeBoards_DefaultKeys_MatchReference()
+    {
+        return Prop.ForAll(RandomGames.ArbitraryWithStart(RuleSet.MaxSize), game => Run(game, ZobristTable.Default));
+    }
+
     // The properties must meet both rejections they are about. Same seed and count as the properties.
     [Fact]
     public void RandomGames_ProduceSuperkoAndSuicideRejections()
