@@ -7,6 +7,9 @@ All files were downloaded on 2026-12-11 and are stored byte for byte; only the f
 The index page says: "I do not claim any rights on this collection.
 The games here are in the public domain."
 
+Games whose comments are third-party commentary are not used: the sentence covers the games, and the
+AlphaGo page names the commentators of its commented games without stating terms for their text.
+
 ## Expected values
 
 `CorpusReplayTests` checks each main line against values taken from outside the code, never from the mapper:
@@ -15,9 +18,9 @@ The games here are in the public domain."
 - Handicap and move count: Brouwer's index page for the file, in the column named below. An empty handicap cell
   is 0. `#mv` counts the moves of the main line; no corpus game has a pass, so it equals the record's move count.
   `—`: the index has no such column for the file, and the value is not checked.
-- First and last main-line move (colour and point): read by hand from the file text. In `AlphaGo_selfplay_2c.sgf`
-  and `AlphaGo_selfplay_3c.sgf` the main line follows the first variation at every branch; its last move (`W[il]`,
-  `W[ea]`) differs from the last move of the last variation (`W[hc]`, `W[ck]`).
+- First and last main-line move (colour and point): read by hand from the file text. In `FHoninbo_45_P08.sgf`
+  the main line follows the first variation at every branch; its last move (`W[ja]`) differs from the last move
+  of the last variation (`W[lf]`).
 
 | File | URL | Size | Handicap | Moves | First / last move |
 |---|---|---|---|---|---|
@@ -59,5 +62,5 @@ The games here are in the public domain."
 | `Fujitsu_01_15.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/Fujitsu/01/15.sgf> | folder outside `other_sizes/` | — | — | file text |
 | `Ibero_01_15.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/Ibero/01/15.sgf> | folder outside `other_sizes/` | — | — | file text |
 | `AlphaGo_FanHui_1.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/FanHui/1.sgf> | folder outside `other_sizes/` | — | [index](https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/index.html) `#mv` | file text |
-| `AlphaGo_selfplay_2c.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/selfplay/2c.sgf> | folder outside `other_sizes/` | — | [index](https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/index.html) `#mv` | file text |
-| `AlphaGo_selfplay_3c.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/selfplay/3c.sgf> | folder outside `other_sizes/` | — | [index](https://homepages.cwi.nl/~aeb/go/games/games/AlphaGo/index.html) `#mv` | file text |
+| `FHoninbo_45_P08.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/FHoninbo/45/P08.sgf> | folder outside `other_sizes/` | — | — | file text |
+| `Agon_12_S04.sgf` | <https://homepages.cwi.nl/~aeb/go/games/games/Agon/12/S04.sgf> | folder outside `other_sizes/` | — | — | file text |
