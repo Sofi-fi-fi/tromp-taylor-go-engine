@@ -2,7 +2,10 @@ using GoEngine.Core;
 
 namespace GoEngine.Sgf;
 
-/// <summary>A game as SGF stores it: the rules, the fixed handicap and the moves of the main line, compared by value.</summary>
+/// <summary>
+/// A game as SGF stores it: the rules, the start position (a fixed handicap or a setup) and the moves of
+/// the main line, compared by value.
+/// </summary>
 /// <remarks>
 /// Moves are not checked against the rules (occupied points, superko): <see cref="Replay"/> lets
 /// the engine judge them. A class, not a positional record, which would compare the move list by reference.
@@ -20,21 +23,7 @@ public sealed class GameRecord : IEquatable<GameRecord>
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(moves);
 
-        GameMove[] copy = moves.ToArray();
-        foreach (GameMove move in copy)
-        {
-            if (!Enum.IsDefined(move.Color))
-            {
-                throw new ArgumentOutOfRangeException(nameof(moves), move.Color, "Undefined color.");
-            }
-
-            // An off-board point has no SGF coordinate, so such a record could not be written.
-            if (move.Point is Point point
-                && (point.X < 0 || point.X >= rules.Size || point.Y < 0 || point.Y >= rules.Size))
-            {
-                throw new ArgumentOutOfRangeException(nameof(moves), point, "The point is outside the board.");
-            }
-        }
+        GameMove[] copy = CopyMoves(rules, moves);
 
         if (handicap != 0)
         {
@@ -54,17 +43,59 @@ public sealed class GameRecord : IEquatable<GameRecord>
         Handicap = handicap;
     }
 
-    /// <summary>A game that starts from <paramref name="setup"/>.</summary>
+    /// <param name="rules">The rules of the game.</param>
+    /// <param name="setup">
+    /// The position before the first move: the size of <paramref name="rules"/>, no passes, no removed
+    /// stones, and a liberty for every chain.
+    /// </param>
+    /// <param name="moves">Moves with a defined color and, unless a pass, a point on the board.</param>
+    /// <exception cref="ArgumentException"><paramref name="setup"/> breaks these rules.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A move breaks these rules.</exception>
     public GameRecord(RuleSet rules, PositionSnapshot setup, IEnumerable<GameMove> moves)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(moves);
+
+        GameMove[] copy = CopyMoves(rules, moves);
+
+        if (setup.Size != rules.Size)
+        {
+            throw new ArgumentException($"The setup is not {rules.Size}x{rules.Size}.", nameof(setup));
+        }
+
+        // A start position has no history: passes and removed stones would belong to moves SGF does not hold.
+        if (setup.ConsecutivePasses != 0 || setup.BlackStonesRemoved != 0 || setup.WhiteStonesRemoved != 0)
+        {
+            throw new ArgumentException("A setup has no passes and no removed stones.", nameof(setup));
+        }
+
+        try
+        {
+            // One implementation of the liberty rule, in Core: loading checks that every chain has a liberty.
+            _ = new GoGameFactory().Load(rules, setup);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException(e.Message, nameof(setup), e);
+        }
+
+        Rules = rules;
+        Moves = Array.AsReadOnly(copy);
+
+        // An empty board with Black to move is a new game; storing it as null gives a record one
+        // representation, so it equals the record without a setup and SGF round trips compare equal.
+        Setup = setup == new GoGameFactory().NewGame(rules).Snapshot() ? null : setup;
     }
 
     /// <summary>The rules of the game.</summary>
     public RuleSet Rules { get; }
 
-    /// <summary>The start position.</summary>
-    public PositionSnapshot? Setup => throw new NotImplementedException();
+    /// <summary>
+    /// The position before the first move; <see langword="null"/> for an empty board with Black to move
+    /// or a fixed <see cref="Handicap"/>, which never applies together with a setup.
+    /// </summary>
+    public PositionSnapshot? Setup { get; }
 
     /// <summary>The moves in playing order.</summary>
     public IReadOnlyList<GameMove> Moves { get; }
@@ -72,12 +103,20 @@ public sealed class GameRecord : IEquatable<GameRecord>
     /// <summary>Fixed handicap stones placed before the first move; <c>0</c> for none.</summary>
     public int Handicap { get; }
 
-    /// <summary>A new game for <see cref="Rules"/>, or its handicap position loaded, ready for <see cref="Replay"/>.</summary>
+    /// <summary>
+    /// A new game for <see cref="Rules"/>, or its <see cref="Setup"/> or handicap position loaded, ready for
+    /// <see cref="Replay"/>.
+    /// </summary>
     public IGoEngine CreateEngine(IGoEngineFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        // Loaded, so the handicap position is the engine's first superko entry and Undo stops there.
+        // Loaded, so the start position is the engine's first superko entry and Undo stops there.
+        if (Setup is not null)
+        {
+            return factory.Load(Rules, Setup);
+        }
+
         return Handicap == 0
             ? factory.NewGame(Rules)
             : factory.Load(Rules, Core.Handicap.CreatePosition(Rules, Handicap));
@@ -119,6 +158,7 @@ public sealed class GameRecord : IEquatable<GameRecord>
         return other is not null
             && Rules.Equals(other.Rules)
             && Handicap == other.Handicap
+            && Setup == other.Setup
             && Moves.SequenceEqual(other.Moves);
     }
 
@@ -134,11 +174,33 @@ public sealed class GameRecord : IEquatable<GameRecord>
         var hash = new HashCode();
         hash.Add(Rules);
         hash.Add(Handicap);
+        hash.Add(Setup);
         foreach (GameMove move in Moves)
         {
             hash.Add(move);
         }
 
         return hash.ToHashCode();
+    }
+
+    private static GameMove[] CopyMoves(RuleSet rules, IEnumerable<GameMove> moves)
+    {
+        GameMove[] copy = moves.ToArray();
+        foreach (GameMove move in copy)
+        {
+            if (!Enum.IsDefined(move.Color))
+            {
+                throw new ArgumentOutOfRangeException(nameof(moves), move.Color, "Undefined color.");
+            }
+
+            // An off-board point has no SGF coordinate, so such a record could not be written.
+            if (move.Point is Point point
+                && (point.X < 0 || point.X >= rules.Size || point.Y < 0 || point.Y >= rules.Size))
+            {
+                throw new ArgumentOutOfRangeException(nameof(moves), point, "The point is outside the board.");
+            }
+        }
+
+        return copy;
     }
 }
