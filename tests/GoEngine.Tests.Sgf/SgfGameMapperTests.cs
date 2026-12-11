@@ -253,7 +253,7 @@ public class SgfGameMapperTests
     [InlineData("(;SZ[19]HA[2])", "HA[2] is not the number of AB stones (0).")]
     [InlineData("(;SZ[19]HA[3]AB[dd][pp])", "HA[3] is not the number of AB stones (2).")]
     [InlineData("(;SZ[19]HA[x]AB[dp][pd])", "HA[x] is not a number.")]
-    [InlineData("(;SZ[19]HA[2]AB[dp][tt])", "AB[tt] is not a point.")]
+    [InlineData("(;SZ[19]HA[2]AB[dp][tt])", "AB[tt] is not a point or a rectangle on a 19x19 board.")]
     [InlineData("(;SZ[9]AW[aa:aa])", "AW[aa:aa] is not a point or a rectangle on a 9x9 board.")]
     [InlineData("(;SZ[9]PL[X])", "PL[X] is not B or W.")]
     [InlineData("(;SZ[9]AB[cc]AW[cc])", "[cc] is set more than once in one node.")]
