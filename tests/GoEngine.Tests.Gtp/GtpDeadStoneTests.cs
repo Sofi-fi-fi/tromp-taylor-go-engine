@@ -279,6 +279,19 @@ public class GtpDeadStoneTests
         Assert.Equal(Empty, session.Run("final_status_list dead"));
     }
 
+    // Catches: marks kept by the command itself, which the test above hides because its plays drop them.
+    [Theory]
+    [InlineData("clear_board")]
+    [InlineData("boardsize 9")]
+    public void Marks_NewGame_AreDroppedBeforeAnyMove(string line)
+    {
+        var session = new GtpSession();
+        session.Setup("play b b5", "play w g1", "tt-mark_dead b5", line);
+
+        Assert.Equal("= W+7.5\n\n", session.Run("final_score"));
+        Assert.Equal(Empty, session.Run("final_status_list dead"));
+    }
+
     [Fact]
     public void Marks_FixedHandicap_AreDropped()
     {
