@@ -294,6 +294,41 @@ public class GtpDeadStoneTests
         Assert.Equal($"= {Intruder}\n\n", session.Run("final_status_list dead"));
     }
 
+    // Catches: a check of the first stone only, or of the stone the command names.
+    [Theory]
+    [InlineData("b9")]
+    [InlineData("C8")]
+    public void MarkDead_PassAliveChain_FailsAndChangesNothing(string vertex)
+    {
+        GtpSession session = PassAlive();
+        session.Setup("komi 0.5", "tt-mark_dead g3");
+        string dead = session.Run("final_status_list dead");
+        string score = session.Run("final_score");
+
+        Assert.Equal("?7 cannot mark an unconditionally alive chain dead\n\n", session.Run("7 tt-mark_dead " + vertex));
+        Assert.Equal("= G3\n\n", dead);
+        Assert.Equal(dead, session.Run("final_status_list dead"));
+        Assert.Equal(score, session.Run("final_score"));
+    }
+
+    [Fact]
+    public void UnmarkDead_PassAliveChain_SucceedsAndChangesNothing()
+    {
+        GtpSession session = PassAlive();
+        session.Setup("tt-mark_dead g3");
+
+        Assert.Equal("=\n\n", session.Run("tt-unmark_dead b9"));
+        Assert.Equal("= G3\n\n", session.Run("final_status_list dead"));
+    }
+
+    // 9x9: a pass-alive Black chain B9 D9 A8 B8 C8 D8 with eyes A9 and C9, and a lone White stone G3.
+    private static GtpSession PassAlive()
+    {
+        var session = new GtpSession();
+        session.Setup("play b b9", "play b d9", "play b a8", "play b b8", "play b c8", "play b d8", "play w g3");
+        return session;
+    }
+
     // 9x9: a Black wall on column D, a White wall on column F, and a White chain B6 B5 inside Black's side.
     private static GtpSession Walls()
     {
