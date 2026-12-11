@@ -126,6 +126,32 @@ public class GtpGenmoveTests
         Assert.Equal("=\n\n", session.Run("play black b2"));
     }
 
+    // Catches: an eye check that looks the wrong way along one axis, so it misses the White stone.
+    [Theory]
+    [InlineData("D5")]
+    [InlineData("F5")]
+    [InlineData("E4")]
+    [InlineData("E6")]
+    public void Genmove_OneOpponentNeighbour_IsNotAnEye(string white)
+    {
+        // E5 is the only empty point, and Black's move there captures the White stone.
+        var session = new GtpSession();
+        session.Setup("play w " + white);
+        for (int y = 0; y < 9; y++)
+        {
+            for (int x = 0; x < 9; x++)
+            {
+                string vertex = Vertex(new Point(x, y), 9);
+                if (vertex != "E5" && vertex != white)
+                {
+                    session.Setup("play b " + vertex);
+                }
+            }
+        }
+
+        Assert.Equal("= E5\n\n", session.Run("genmove b"));
+    }
+
     [Fact]
     public void Genmove_GameOver_AnswersPassAndPlaysNothing()
     {
