@@ -73,7 +73,7 @@ public class DeadStoneMarkerPropertyTests
 
     // Same seed and count as the properties.
     [Fact]
-    public void Cases_MarkChainsOfBothColorsWithBothSuicideRules()
+    public void Cases_MarkChainsOfBothColorsFromGamesUnderBothSuicideRules()
     {
         // Catches: a generator whose markings are always empty or one-colored, which makes the properties vacuous.
         Rnd seed = new(SeededPropertyAttribute.Seed, SeededPropertyAttribute.Gamma);
@@ -83,7 +83,7 @@ public class DeadStoneMarkerPropertyTests
             Marked marked = Build(generated);
             foreach (Point p in marked.DeadStones)
             {
-                seen.Add((marked.Rules.AllowSuicide, marked.Position[p]));
+                seen.Add((generated.Game.AllowSuicide, marked.Position[p]));
             }
         }
 
@@ -108,6 +108,14 @@ public class DeadStoneMarkerPropertyTests
         }
 
         PositionSnapshot position = core.Snapshot();
+
+        // Only chains Benson does not find pass-alive, since marking one is refused; the refusal itself is
+        // checked against the brute-force oracle in DeadStoneMarkerOracleTests.
+        HashSet<Point> passAlive =
+        [
+            .. BensonAnalyzer.PassAliveStones(position, Color.Black),
+            .. BensonAnalyzer.PassAliveStones(position, Color.White),
+        ];
         Random random = new(generated.MarkSeed);
         HashSet<Point> seen = [];
         List<Point> dead = [];
@@ -121,13 +129,14 @@ public class DeadStoneMarkerPropertyTests
 
             IReadOnlySet<Point> chain = core.GetChain(p);
             seen.UnionWith(chain);
-            if (random.Next(2) == 0)
+            if (random.Next(2) == 0 && !passAlive.Contains(p))
             {
                 dead.AddRange(chain);
             }
         }
 
-        return new Marked(RuleSet.CreateForTests(game.Size, allowSuicide: game.AllowSuicide), position, dead);
+        // Suicide forbidden: a non-empty marking is refused otherwise. Games under both rules still supply positions.
+        return new Marked(RuleSet.CreateForTests(game.Size), position, dead);
     }
 
     private static PositionSnapshot Cleared(PositionSnapshot position, IReadOnlyCollection<Point> dead)

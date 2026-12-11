@@ -38,12 +38,21 @@ public class GtpDeadStonePropertyTests
             IGoEngine engine = session.Factory.Current!;
             List<HashSet<string>> chains = Chains(engine);
             var marked = new HashSet<string>();
+            var refused = new HashSet<string>();
             for (int i = 0; i < chains.Count; i++)
             {
                 if (input.Marks[i])
                 {
+                    // A pass-alive chain is refused; the partition below then holds over the accepted marks.
                     string stone = chains[i].ElementAt(input.Picks[i] % chains[i].Count);
-                    Assert.Equal("=\n\n", session.Run("tt-mark_dead " + stone));
+                    string response = session.Run("tt-mark_dead " + stone);
+                    if (response.StartsWith('?'))
+                    {
+                        refused.Add(stone);
+                        continue;
+                    }
+
+                    Assert.Equal("=\n\n", response);
                     marked.UnionWith(chains[i]);
                 }
             }
@@ -61,6 +70,7 @@ public class GtpDeadStonePropertyTests
             Assert.Equal(listed.Length, listed.Distinct().Count());
             Assert.True(chains.SelectMany(chain => chain).ToHashSet().SetEquals(listed));
             Assert.True(marked.SetEquals(dead.SelectMany(line => line)));
+            Assert.DoesNotContain(dead.SelectMany(line => line), refused.Contains);
         });
     }
 

@@ -337,6 +337,19 @@ internal sealed class GtpEngine
         IReadOnlySet<Point> chain = _game.GetChain(point);
         if (dead)
         {
+            // Checked before _dead changes, so a refusal keeps the earlier marks. Only a pass-alive chain can be
+            // refused here: the marking is whole chains of stones on the board, the position comes from the
+            // engine (so every chain has a liberty), the sizes match and the session's rules forbid suicide.
+            HashSet<Point> marking = [.. _dead, .. chain];
+            try
+            {
+                DeadStoneMarker.Validate(RuleSet.Create(_size), position, marking);
+            }
+            catch (ArgumentException)
+            {
+                return GtpResponse.Failure("cannot mark an unconditionally alive chain dead");
+            }
+
             _dead.UnionWith(chain);
         }
         else

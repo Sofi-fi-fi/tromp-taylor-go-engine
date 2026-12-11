@@ -40,6 +40,12 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 - Manual dead stone marking (via GTP) and scoring that takes it into account.
 - Benson's algorithm: finding unconditionally alive chains (pass-alive).
 
+### Scope extension
+
+- The instructor asked for dead stone marking to use the result of Benson's algorithm.
+- Marking refuses unconditionally alive chains: such a chain cannot be dead.
+- Benson's algorithm assumes suicide is forbidden. So when the rules allow suicide, a non-empty marking is refused.
+
 ### Out of scope
 
 - Graphical interface (the GTP protocol is used instead of a UI to run as a console application).

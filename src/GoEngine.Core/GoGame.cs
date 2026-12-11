@@ -37,24 +37,14 @@ public sealed class GoGame : IGoEngine
         _keys = keys;
         _tracker = new ChainTracker(rules.Size, _journal, keys);
         BoardView board = _tracker.Board;
-        for (int i = 0; i < board.PointCount; i++)
-        {
-            PointState state = position[board.PointAt(i)];
-            if (state != PointState.Empty)
-            {
-                _tracker.Place(i, state == PointState.Black ? Color.Black : Color.White);
-            }
-        }
+        _tracker.Load(position);
 
         // A chain without liberties cannot arise in a game; accepting one would make every later
         // capture and suicide decision start from an impossible board.
-        for (int i = 0; i < board.PointCount; i++)
+        if (_tracker.FirstChainWithoutLiberties() is int dead)
         {
-            if (board[i] != PointState.Empty && _tracker.LibertyCount(i) == 0)
-            {
-                Point p = board.PointAt(i);
-                throw new ArgumentException($"The chain at ({p.X}, {p.Y}) has no liberties.", nameof(position));
-            }
+            Point p = board.PointAt(dead);
+            throw new ArgumentException($"The chain at ({p.X}, {p.Y}) has no liberties.", nameof(position));
         }
 
         // The starting position, empty or loaded, is the first history entry: its own coloring may not recur.

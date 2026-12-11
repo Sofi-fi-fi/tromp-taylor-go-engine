@@ -114,6 +114,41 @@ internal sealed class ChainTracker
         _journal.Remove(LibertySet(root), index);
     }
 
+    // Through Place, the one code path that keeps the union-find and liberty sets consistent, so every
+    // write is journaled like a move's. A chain without liberties is placed as given: deciding whether it is
+    // acceptable is the caller's job, through FirstChainWithoutLiberties.
+    public void Load(PositionSnapshot position)
+    {
+        // Checked here: a smaller snapshot would load only part of the board without any error.
+        if (position.Size != _board.Size)
+        {
+            throw new ArgumentException($"The position is {position.Size}x{position.Size}, the board {_board.Size}x{_board.Size}.", nameof(position));
+        }
+
+        for (int i = 0; i < _board.PointCount; i++)
+        {
+            PointState state = position[_board.PointAt(i)];
+            if (state != PointState.Empty)
+            {
+                Place(i, state == PointState.Black ? Color.Black : Color.White);
+            }
+        }
+    }
+
+    // The point in board order whose chain has no liberties, so callers' messages name the same point.
+    public int? FirstChainWithoutLiberties()
+    {
+        for (int i = 0; i < _board.PointCount; i++)
+        {
+            if (_board[i] != PointState.Empty && LibertyCount(i) == 0)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
     // No path compression: it would rewrite parents on reads, and undo would have to reverse
     // those hidden writes. Union by stone count alone keeps trees at most log2(N*N) deep.
     public int Root(int index)

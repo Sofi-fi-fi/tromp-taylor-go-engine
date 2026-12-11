@@ -526,8 +526,8 @@ chains would be code that could disagree with the move engine's.
 the chain's point. [§5 Benson rows: "any legal board state"]
 
 **Why.** Such a chain cannot arise in a game (the engines' load rejects it too, §3), and it would leave an
-opponent region with no empty point, for which "vital" has no useful meaning (§11.3). The check repeats the
-engines' load check instead of sharing it; this is left as an open question.
+opponent region with no empty point, for which "vital" has no useful meaning (§11.3). The load and the check
+are shared with the engines' load and with dead stone marking (§12.5).
 
 ### 11.3 Vital by counting the empty points touched
 
@@ -610,9 +610,22 @@ opponent places stones. [§2 Terms: Unconditionally alive chain; §5 Benson row]
 the opponent's moves"; with the owner passing, every such sequence is one the oracle searches, so the
 wording is met in this sense. Moves by the owner are not tested.
 
+### 11.11 Suicide is assumed forbidden
+
+**Decision.** The analysis is correct only when suicide is forbidden. The analyzer itself does not check the
+rules: it takes no `RuleSet`. Its one production caller, dead stone marking, refuses a non-empty marking when
+`RuleSet.AllowSuicide` is true (§12.6). The GTP adapter's rules always forbid suicide. [§1 Scope extension]
+
+**Why.** With suicide allowed the opponent has more moves, and a chain the analysis calls pass-alive can be
+captured. Counterexample on 3×3, White is the owner, rows from the top: `..X` / `OO.` / `.O.`. The analysis
+marks A2 B2 B1 pass-alive. With suicide allowed Black plays A3 B3 C2 C1 (the last move is a suicide that
+removes the five-stone chain, C3 included), the same four again, then A1, and captures the White chain.
+Refusing the marking keeps the guard from rejecting a correct one; an empty marking does not use the analysis,
+so the ordinary score is still given.
+
 ## 12. Dead stone marking
 
-**Refines:** design.md §1 "Project scope" (Nice to have: manual dead stone marking), §3 "Rule decisions"
+**Refines:** design.md §1 "Project scope" (Nice to have: manual dead stone marking; Scope extension), §3 "Rule decisions"
 (Dead stone marking via GTP; Dead stones), §4 "Architecture" (Main Core types: DeadStoneMarker) and §5
 "Invariants and properties" (Marking rows).
 
@@ -648,20 +661,44 @@ makes the message predictable.
 ### 12.4 Tested against the Reference on a cleared board
 
 **Decision.** A seeded property plays random games through Core (sizes 2–9, both suicide rules), marks each
-chain dead with probability ½, and compares `DeadStoneMarker.Score` with the Reference's `Score()` on the
-position with those chains physically removed. Further properties: SC1, the 8 symmetries (marked points
-transformed) and the color swap. [§5 Marking: differential row; §5 Scoring rows]
+chain that `BensonAnalyzer` does not find pass-alive with probability ½, and compares `DeadStoneMarker.Score`
+with the Reference's `Score()` on the position with those chains physically removed. The marking is scored
+with suicide forbidden (§11.11). Further properties: SC1, the 8 symmetries (marked points transformed) and
+the color swap. [§5 Marking: differential row; §5 Scoring rows]
 
 **Why.** The design states the property as "equals scoring the board from which these stones have been
-physically removed"; the Reference shares no chain or scoring code with Core.
+physically removed"; the Reference shares no chain or scoring code with Core. Pass-alive chains are left
+out because marking refuses them; the refusal itself is checked against the brute-force oracle (§12.6).
 
-### 12.5 One more load loop
+### 12.5 One load loop
 
-**Decision.** The loop that places the snapshot's stones on a `ChainTracker` repeats the one in
-`BensonAnalyzer` (§11.2); it is left as is, an open question together with Benson's. [§4]
+**Decision.** `ChainTracker.Load` places a snapshot's stones and `ChainTracker.FirstChainWithoutLiberties`
+returns the first point, in board order, whose chain has no liberties. The engines' load, `BensonAnalyzer`
+and `DeadStoneMarker` all use them; each caller decides what to do with such a chain. [§4]
 
-**Why.** Sharing it would mean a new internal helper used by two features that are otherwise independent;
-it is a few lines with no rule of its own.
+**Why.** The loop was written three times. Once marking uses Benson's result (§12.6) the two features are no
+longer independent, and three copies could drift apart. `Load` goes through `Place`, so the engines' load is
+journaled as before and the journal is still cleared afterwards (§1).
+
+### 12.6 The pass-alive guard and Validate
+
+**Decision.** A marking that contains a pass-alive chain is refused: `ArgumentException` (`deadStones`)
+naming the first such point in collection order. Pass-alive is judged on the position as given, by running
+`BensonAnalyzer` once per color, and only for a non-empty marking. The public `DeadStoneMarker.Validate`
+makes every check without scoring and throws exactly what `Score` throws; `Score` is `Validate`, then the
+removal and the scoring. The check order is: null arguments, size, a chain without liberties (`position`),
+suicide allowed with a non-empty marking (`rules`, §11.11), then each point in collection order: off the
+board, empty, partly marked, pass-alive. [§1 Scope extension; §5 Marking rows]
+
+**Why.** A pass-alive chain cannot be captured even if its owner only passes, so it cannot be dead. Judging
+on the given position, not after the other marked chains are removed, means one marking never makes another
+chain markable. A chain without liberties is now refused as the engines' load refuses it (§3): such a
+position cannot arise in a game, and Benson's analysis needs every chain to have a liberty. Before, a 9×9
+board full of Black scored 81:0:0. `Validate` lets the GTP adapter check a mark before it changes anything
+(§14.24). Tests: unit tests for each check and each adjacent pair of the order; a seeded property that
+`Validate` and `Score` throw the same exception type and parameter name; and a fixed-seed sample of legal 3×3
+and 4×4 colorings in which every chain marked alone is refused exactly when `PassAliveOracle` (§11.7) cannot
+capture it.
 
 ## 13. Fixed handicap
 
@@ -908,12 +945,18 @@ number of stones` fits a size the engine does not place handicap on.
 **Decision.** Private commands with the prefix `tt-` (Tromp-Taylor), as spec 2.13 recommends for extensions:
 `tt-mark_dead <vertex>` marks the whole chain at the vertex, `tt-unmark_dead <vertex>` unmarks it,
 `tt-clear_dead` clears all marks. An unparsable vertex is `syntax error`; pass, a vertex off a smaller board
-and an empty point are `no stone at vertex`; a failure changes nothing. Marking a marked chain or unmarking an
-unmarked one succeeds and changes nothing. [§3 Dead stone marking via GTP; §5 Marking rows]
+and an empty point are `no stone at vertex`; a pass-alive chain is `cannot mark an unconditionally alive
+chain dead`; a failure changes nothing, so earlier marks are kept. Marking a marked chain or unmarking an
+unmarked one succeeds and changes nothing; unmarking never checks Benson's result. [§1 Scope extension; §3
+Dead stone marking via GTP; §5 Marking rows]
 
 **Why.** GTP v2 has no standard command to set dead stones. A chain is what players agree on (§12.2), so any
 stone names it. The spec leaves the messages of private commands to the engine; one message for "names no
 stone" keeps the three cases alike. Idempotent commands let a controller resend a mark without checking.
+`tt-mark_dead` calls `DeadStoneMarker.Validate` with the session's rules, the current snapshot and the
+earlier marks plus the new chain before the marks change (§12.6). Every other cause of refusal is ruled out
+there: the marking is whole chains of stones on the board, the position comes from the engine, the sizes
+match and the session's rules forbid suicide, so any refusal means a pass-alive chain.
 
 ### 14.25 Marks live in the adapter and follow the position
 
@@ -934,7 +977,8 @@ board, which is reached only through commands that already drop the marks.
 other word, the case included, is `syntax error`. One chain per line (spec 4.3: one string per line), chains
 ordered by their first stone in reading order (top row first, left to right), stones in that order inside a
 line. An empty list is an empty result (decision 14.4). It answers before the game is over too, like
-`final_score`. Benson's algorithm is not used. [§3 Dead stone marking via GTP; Dead stones]
+`final_score`. Benson's result is used through marking (§14.24): a pass-alive chain is never in the `dead`
+list, so it is always `alive`. [§1 Scope extension; §3 Dead stone marking via GTP; Dead stones]
 
 **Why.** Spec 4.3: an engine that cannot tell seki from independent life reports those stones as alive. A fixed
 order makes the output comparable in tests and independent of how chains are stored. Answering before the end
