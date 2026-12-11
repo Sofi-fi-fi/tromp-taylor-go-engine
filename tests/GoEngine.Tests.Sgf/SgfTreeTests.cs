@@ -221,6 +221,33 @@ public class SgfTreeTests
         Assert.Single(collection.GameTrees);
     }
 
+    // Catches: a copy that keeps an array argument as it is and copies only other lists.
+    [Fact]
+    public void Constructors_CopyArrayInput()
+    {
+        string[] values = ["aa"];
+        SgfProperty[] properties = [P("B", "aa")];
+        SgfNode[] sequence = [N()];
+        SgfGameTree[] variations = [T([N()])];
+        SgfGameTree[] trees = [T([N()])];
+
+        SgfProperty property = new("AB", values);
+        SgfNode node = new(properties);
+        SgfGameTree tree = new(sequence, variations);
+        SgfCollection collection = new(trees);
+        values[0] = "bb";
+        properties[0] = P("W", "bb");
+        sequence[0] = N(P("C", "x"));
+        variations[0] = T([N(P("C", "x"))]);
+        trees[0] = T([N(P("C", "x"))]);
+
+        Assert.Equal(["aa"], property.Values);
+        Assert.Equal([P("B", "aa")], node.Properties);
+        Assert.Equal([N()], tree.Sequence);
+        Assert.Equal([T([N()])], tree.Variations);
+        Assert.Equal([T([N()])], collection.GameTrees);
+    }
+
     [Fact]
     public void Lists_CannotBeModifiedThroughACast()
     {

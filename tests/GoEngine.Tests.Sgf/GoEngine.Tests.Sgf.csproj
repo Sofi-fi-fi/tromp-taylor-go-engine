@@ -23,6 +23,11 @@
     <Compile Include="..\Shared\Measurement.cs" Link="Performance\Measurement.cs" />
   </ItemGroup>
 
+  <!-- Games from outside the project (Corpus/SOURCE.md), read by the tests from the output folder. -->
+  <ItemGroup>
+    <None Include="Corpus\*.sgf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
