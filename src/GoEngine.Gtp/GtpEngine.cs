@@ -37,7 +37,10 @@ internal sealed class GtpEngine
     // the position drops them: a mark kept across a change could name an empty point or part of a chain.
     private readonly HashSet<Point> _dead = [];
 
-    internal int UnexpectedExceptions => throw new NotImplementedException();
+    // Exceptions caught by Dispatch, and the text of the last one; tests assert the count stays 0.
+    internal int UnexpectedExceptions { get; private set; }
+
+    internal string? LastUnexpectedException { get; private set; }
 
     public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
     {
@@ -109,7 +112,10 @@ internal sealed class GtpEngine
         }
         catch (Exception exception)
         {
-            // GTP3: no command may end the session; an unexpected error is just a failed command.
+            // Every handler reports bad input with an error response, so an exception reaching here is a bug;
+            // it is counted, and the session still goes on (GTP3): the command just fails.
+            UnexpectedExceptions++;
+            LastUnexpectedException = exception.ToString();
             return GtpResponse.Failure(exception.Message);
         }
     }

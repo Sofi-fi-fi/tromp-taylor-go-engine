@@ -33,7 +33,7 @@ public class GtpHostFuzzTests
             }
 
             // Every handler reports bad input with an error response, so a caught exception is a bug.
-            Assert.Equal(0, engine.UnexpectedExceptions);
+            Assert.True(engine.UnexpectedExceptions == 0, engine.LastUnexpectedException);
         });
     }
 
