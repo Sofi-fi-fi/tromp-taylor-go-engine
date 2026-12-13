@@ -2,9 +2,9 @@
 
 Decisions made while implementing the move engine. Each one refines a section of the approved
 design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)). That document
-changes only in named sections: §1 "Scope extension", the genmove row of §3, the ids in §5, and in §6 and §7 the
-planned tests that are only sampled or were dropped. Where they differ, the design document states what is required
-and this file states how it is implemented.
+changes only in named sections: §1 "Scope extension", the genmove row of §3, the ids in §5, and in §1, §6 and §7
+the planned tests that are only sampled, changed or dropped. Where they differ, the design document states what is
+required and this file states how it is implemented.
 
 ## Contents
 
@@ -690,14 +690,16 @@ commentary are left out: the public-domain statement covers the games, not that 
 ### 10.22 Corpus: differences from design §7
 
 **Decision.**
-- **Handicap:** design §7 excludes games with `AB`, `AW` or `AE`. Two games with a fixed handicap, stored as `AB`, are
+- **Handicap:** the plan excluded games with `AB`, `AW` or `AE`. Two games with a fixed handicap, stored as `AB`, are
   in the corpus.
-- **Illegal moves:** design §7 drops a game at the first move the Reference rejects. Here every move must be accepted by
-  both engines, otherwise the test fails.
-- **Computer games:** design §7 also has a group of computer games whose score is compared with `RE[]`. The corpus has
+- **Illegal moves:** the plan dropped a game at the first move the Reference rejects. Here every move must be accepted
+  by both engines, otherwise the test fails.
+- **Computer games:** the plan also had a group of computer games whose score is compared with `RE[]`. The corpus has
   no such group, and `RE[]` is not compared.
 
 [§7 Corpus of real games]
+
+**Changed.** Design §7 used to state only the plan; it now states these three differences too.
 
 **Why.**
 - **Handicap:** these games check the handicap mapping on files this project did not write. The exclusion as such no
@@ -705,8 +707,10 @@ commentary are left out: the public-domain statement covers the games, not that 
   for lack of time.
 - **Illegal moves:** these games were really played, so a rejected move most likely means a bug here or a broken file;
   dropping the game would hide it.
-- **Computer games:** the corpus games ended by resignation or were counted with dead stones taken into account, so
-  their `RE[]` cannot be compared with a score that leaves every stone on the board.
+- **Computer games:** they would have to be played to the end under these rules, with every dead stone captured, and
+  such games are the costly part of the corpus. The human games cannot replace them for `RE[]`: they ended by
+  resignation or were counted with dead stones taken into account, so their `RE[]` cannot be compared with a score
+  that leaves every stone on the board. They are compared between the two engines instead.
 
 ## 11. Benson's algorithm
 

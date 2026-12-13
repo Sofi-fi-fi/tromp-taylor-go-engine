@@ -32,7 +32,7 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 - SGF parser and serializer (`FF[4]`), including variations and escaping.
 - Basic GTP v2 (console host, no graphical interface).
 - Naive oracle implementation and differential tests against the core.
-- Exhaustive enumeration on small 3×3 and 4×4 boards (via the internal RuleSet factory).
+- Exhaustive enumeration on 3×3 boards and, on request, on 4×4 boards, which are sampled by default (via the internal RuleSet factory).
 
 ### Nice to have
 
@@ -302,7 +302,7 @@ The implementation is built on the principle of maximum algorithmic simplicity: 
 
 The advantage of this implementation is that it differs from the core in its algorithms, and its simplicity makes it the least likely place for an error. This will enable differential testing: the same sequence of moves is fed into both implementations, and after every move the move result, board colouring, chains and liberties, capture counters, superko decisions and the final score are compared.
 
-In addition, exhaustive enumeration is performed on small 3×3 and 4×4 boards: for all valid colourings (without chains without liberties) and all possible moves, the core's result is compared with the oracle's result. The oracle's independence is ensured architecturally: Reference uses only the core's public contract, and Core's implementation classes have the internal modifier, so they cannot be borrowed.
+In addition, exhaustive enumeration is performed on 3×3 boards: for all valid colourings (without chains without liberties) and all possible moves, the core's result is compared with the oracle's result. On 4×4 boards the same comparison runs on a sample of colourings by default; the full enumeration runs only on request and has never been run in full (decisions.md §7.1). The oracle's independence is ensured architecturally: Reference uses only the core's public contract, and Core's implementation classes have the internal modifier, so they cannot be borrowed.
 
 **Reference positions according to the Tromp-Taylor specification.** The project will develop a set of positions with manually derived expected results. It consists of scenarios of capturing one and several chains, a capture that frees liberties of the player's own chain, suicide, ko and superko, scoring and a draw. This will allow tests to check the correctness of the oracle itself: both the core and Reference must pass these positions identically. The implementation is based on a small set of unit scenarios, each of which refers to the corresponding rule of the specification.
 
@@ -317,4 +317,4 @@ The following are excluded from the corpus:
 1. games with the setup properties AB, AW, AE, except the stones of a fixed handicap;
 2. for computer games - also games without a numeric result (win by resignation or on time).
 
-Move illegality is determined only by Reference. On such a move Core must return the same MoveResult as Reference. After that the game is excluded from further replay. The corpus checks the engines on realistic move sequences and at the same time checks the SGF parser.
+After every move Core must return the same MoveResult as Reference. Both engines must accept every move of a corpus game: an illegal move fails the test, and the game is not dropped (decisions.md §10.22). The corpus checks the engines on realistic move sequences and at the same time checks the SGF parser.
