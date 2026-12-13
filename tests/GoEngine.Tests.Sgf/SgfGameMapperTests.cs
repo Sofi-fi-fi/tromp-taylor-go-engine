@@ -510,6 +510,27 @@ public class SgfGameMapperTests
         Assert.Equal("(;FF[4]GM[1]SZ[19]KM[7.5])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
     }
 
+    // The lists are pinned exactly: from the first uncovered stone in row-major order, right, then down.
+    [Theory]
+    [InlineData("aa ba ca ab bb cb ac bc cc", "", "B", "AB[aa:cc]PL[B]")]
+    [InlineData("", "dd ed fd de ee fe df ef ff", "W", "AW[dd:ff]PL[W]")]
+    [InlineData("aa", "ee", "W", "AB[aa]AW[ee]PL[W]")]
+    [InlineData("ia ai", "ii", "B", "AB[ia][ai]AW[ii]PL[B]")]
+    [InlineData("aa ba ca da", "ig ih ii", "B", "AB[aa:da]AW[ig:ii]PL[B]")]
+    [InlineData("aa ab ac bc cc", "", "B", "AB[aa:ac][bc:cc]PL[B]")]
+    [InlineData("aa ba ca ab ac", "", "B", "AB[aa:ca][ab:ac]PL[B]")]
+    [InlineData("", "gg gh gi hi ii", "B", "AW[gg:gi][hi:ii]PL[B]")]
+    [InlineData("ed de ee fe ef", "", "B", "AB[ed:ef][de][fe]PL[B]")]
+    [InlineData("cc dc cd dd", "ec fc ed fd", "B", "AB[cc:dd]AW[ec:fd]PL[B]")]
+    [InlineData("", "", "W", "PL[W]")]
+    public void ToTree_Setup_WritesCompressedListsAndTheSideToMove(string black, string white, string toMove, string expected)
+    {
+        PositionSnapshot setup = Position(9, black, white, toMove == "W" ? Color.White : Color.Black);
+        GameRecord record = new(RuleSet.Create(9), setup, [new GameMove(Color.White, new Point(7, 1))]);
+
+        Assert.Equal($"(;FF[4]GM[1]SZ[9]KM[7.5]{expected};W[hb])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
+    }
+
     [Fact]
     public void ToTree_AllowSuicide_IsNotWritten()
     {

@@ -49,6 +49,45 @@ public class RecordRoundTripTests
         Assert.Contains(samples, r => r.Handicap == 9);
     }
 
+    [FixedSeedProperty]
+    public Property SetupRecordThroughSgfText_ReturnsTheSameRecord()
+    {
+        return Prop.ForAll(Arb.From(RecordGenerators.SetupRecord), record =>
+        {
+            string text = SgfWriter.Write(SgfGameMapper.ToTree(record));
+            return Map(text).Equals(record).Label(text);
+        });
+    }
+
+    // The lists are expanded here, not by the mapper, so a mistake shared by its reader and writer is seen.
+    [FixedSeedProperty]
+    public Property SetupLists_HoldEveryStoneOfTheirColorOnce()
+    {
+        return Prop.ForAll(Arb.From(RecordGenerators.SetupRecord), record =>
+        {
+            SgfNode root = SgfGameMapper.ToTree(record).Sequence[0];
+            return (ListHoldsExactly(root, "AB", record.Setup!, PointState.Black)
+                && ListHoldsExactly(root, "AW", record.Setup!, PointState.White)).Label(SgfWriter.Write(new SgfGameTree([root])));
+        });
+    }
+
+    [Fact]
+    public void SetupGenerator_ProducesBlocksOneColorEmptyBoardsAndBothSidesToMove()
+    {
+        PositionSnapshot[] samples =
+            [.. Gen.Sample(RecordGenerators.SetupRecord, 100, new Rnd(FixedSeed.Seed, FixedSeed.Gamma), 100).Select(r => r.Setup!)];
+
+        Assert.Contains(samples, s => HasBlock(s, PointState.Black));
+        Assert.Contains(samples, s => HasBlock(s, PointState.White));
+        Assert.Contains(samples, s => Stones(s, PointState.Black).Count > 0 && Stones(s, PointState.White).Count == 0);
+        Assert.Contains(samples, s => Stones(s, PointState.Black).Count == 0 && Stones(s, PointState.White).Count > 0);
+        Assert.Contains(samples, s => Stones(s, PointState.Black).Count + Stones(s, PointState.White).Count == 0);
+        Assert.Contains(samples, s => s.ToMove == Color.Black);
+        Assert.Contains(samples, s => s.ToMove == Color.White);
+        Assert.Contains(samples, s => s.Size == RuleSet.MinSize);
+        Assert.Contains(samples, s => s.Size == RuleSet.MaxSize);
+    }
+
     // SGF4 (design §5): replaying a game from SGF gives the same position as playing it by hand.
     [Fact]
     public void Replay_GameFromSgf_GivesTheSamePositionAsPlayingByHand()
@@ -109,6 +148,48 @@ public class RecordRoundTripTests
         record.Replay(replayed);
 
         Assert.Equal(byHand.Snapshot(), replayed.Snapshot());
+    }
+
+    private static bool ListHoldsExactly(SgfNode root, string identifier, PositionSnapshot setup, PointState color)
+    {
+        HashSet<Point> stones = Stones(setup, color);
+        SgfProperty? list = root.Properties.SingleOrDefault(p => p.Identifier == identifier);
+        if (list is null)
+        {
+            return stones.Count == 0;
+        }
+
+        Point[] written = [.. list.Values.SelectMany(Expand)];
+        return written.Length == stones.Count && stones.SetEquals(written) && list.Values.Count <= stones.Count;
+    }
+
+    private static IEnumerable<Point> Expand(string value)
+    {
+        // "xy" is its own last corner.
+        string last = value[^2..];
+        return
+            from y in Enumerable.Range(value[1], last[1] - value[1] + 1)
+            from x in Enumerable.Range(value[0], last[0] - value[0] + 1)
+            select new Point(x - 'a', y - 'a');
+    }
+
+    private static HashSet<Point> Stones(PositionSnapshot position, PointState color)
+    {
+        return
+        [
+            .. from y in Enumerable.Range(0, position.Size)
+               from x in Enumerable.Range(0, position.Size)
+               where position[new Point(x, y)] == color
+               select new Point(x, y),
+        ];
+    }
+
+    private static bool HasBlock(PositionSnapshot position, PointState color)
+    {
+        HashSet<Point> stones = Stones(position, color);
+        return stones.Any(p => stones.Contains(new Point(p.X + 1, p.Y))
+            && stones.Contains(new Point(p.X, p.Y + 1))
+            && stones.Contains(new Point(p.X + 1, p.Y + 1)));
     }
 
     private static GameRecord Map(string text)
