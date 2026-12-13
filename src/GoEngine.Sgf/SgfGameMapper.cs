@@ -195,9 +195,10 @@ public static class SgfGameMapper
             return (stones, null);
         }
 
-        // FF[4] go.html: without PL, White moves first in a handicap game and Black otherwise.
+        // FF[4] go.html: without PL, White moves first in a handicap game and Black otherwise. HA[0] means no handicap
+        // stones, so nothing gives White the first move.
         Color toMove = player is null
-            ? (count is null ? Color.Black : Color.White)
+            ? (stones > 0 ? Color.White : Color.Black)
             : Single(player) switch
             {
                 "B" => Color.Black,

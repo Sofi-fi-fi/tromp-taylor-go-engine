@@ -610,13 +610,16 @@ stones, zero handicap.
 
 ### 10.15 The side to move
 
-**Decision.** `PL` decides. Without it White moves first if the root has `HA` and Black otherwise. `PL` alone is a
+**Decision.** `PL` decides. Without it White moves first if `HA` is greater than 0 and Black otherwise. `PL` alone is a
 setup: `PL[W]` gives an empty board with White to move, and `PL[B]` the ordinary start (§10.9). Like the other setup
 properties it must not share a node with a move. [§3 Move colour; Game format]
 
-**Why.** White moves first in a handicap game. FF[4] counts `PL` among the setup properties; ignoring it when it stands
-alone would lose the side to move. It matters even though every SGF move names its color, because the snapshot and
-moves without a color use it.
+**Changed.** Any `HA` in the root used to give White the first move, so `HA[0]AW[aa]` did too, although `HA[0]` alone
+left it to Black.
+
+**Why.** White moves first in a handicap game, and `HA[0]` places no handicap stones. FF[4] counts `PL` among the setup
+properties; ignoring it when it stands alone would lose the side to move. It matters even though every SGF move names
+its color, because the snapshot and moves without a color use it.
 
 ### 10.16 One value per point
 
