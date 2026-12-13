@@ -257,6 +257,8 @@ public class SgfGameMapperTests
     [InlineData("(;SZ[9]AW[aa:aa])", "AW[aa:aa] is not a point or a rectangle on a 9x9 board.")]
     [InlineData("(;SZ[9]PL[X])", "PL[X] is not B or W.")]
     [InlineData("(;SZ[9]AB[cc]AW[cc])", "[cc] is set more than once in one node.")]
+    [InlineData("(;SZ[9]AB[aa]AW[ba][ab])", "Unsupported setup: ")]
+    [InlineData("(;SZ[9]AW[aa]AB[ba][ab])", "Unsupported setup: ")]
     [InlineData("(;SZ[19]HA[2]AB[dp][pd]B[aa])", "A node holds both setup and a move.")]
     [InlineData("(;B[aa]W[bb])", "A node holds both B and W.")]
     [InlineData("(;;AB[aa])", "AB is allowed only in the root node.")]
