@@ -85,6 +85,24 @@ public abstract class ScoreContractTests : EngineContractTests
         Assert.Equal(new ScoreResult(3, 1, 21, 7.5m), engine.Score());
     }
 
+    // Rules 3 and 9.
+    // Black 2 stones + 1 (corner (0, 0)); White 1 stone; the other 21 points reach both.
+    [Fact]
+    public void EmptyRegionTouchingAnotherOnlyDiagonally_IsSeparate()
+    {
+        IGoEngine engine = LoadWithRemoved(
+            [
+                ".X...",
+                "X....",
+                ".....",
+                ".....",
+                "....O",
+            ],
+            komi: 0m);
+
+        Assert.Equal(new ScoreResult(3, 1, 21, 0m), engine.Score());
+    }
+
     // Rule 9: no dead-stone removal.
     // Black 1 stone; White 5 stones + 16 empty outside the corner; (1,0), (0,1), (1,1) reach both: 3 neutral.
     [Fact]
