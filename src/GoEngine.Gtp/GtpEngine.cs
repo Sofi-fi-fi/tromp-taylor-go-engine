@@ -9,6 +9,8 @@ internal sealed class GtpEngine
     // genmove's default seed; fixed so that a session replays identically.
     public const int DefaultSeed = 20261127;
 
+    public const int DefaultPlayouts = 0;
+
     // GTP's standard board, used until the controller sends boardsize.
     private const int StartingSize = 19;
 
@@ -42,9 +44,14 @@ internal sealed class GtpEngine
 
     internal string? LastUnexpectedException { get; private set; }
 
-    public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
+    public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed, int playouts = 0)
     {
         ArgumentNullException.ThrowIfNull(factory);
+        if (playouts > 0)
+        {
+            throw new NotImplementedException();
+        }
+
         _factory = factory;
         _random = new Random(seed);
         RuleSet rules = RuleSet.Create(StartingSize);
