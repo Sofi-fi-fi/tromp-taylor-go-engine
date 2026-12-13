@@ -157,41 +157,41 @@ Tromp-Taylor rules: <https://tromp.github.io/go.html>
 
 The table lists the invariants and properties of the system's core logic that are guaranteed for any legal board state and move. They serve as the specification for property-based testing (FsCheck) and differential testing.
 
-| Layer | Property | Testing technique |
-| :---- | :---- | :---- |
-| Move | After any legal move (with suicide forbidden) there is no chain without liberties on the board. | Property-based |
-| Move | Number of stones on the board = number placed - number removed. | Property-based |
-| Move | A move to an occupied point or outside the board is rejected. If a move violates several rules, the first reason in the order GameOver - OutOfBounds - Occupied - Suicide - Superko is returned. | Unit, boundary |
-| Move | A rejected move does not change the state (atomicity). | Property-based |
-| Move | Play and Pass without an explicit colour are made by the colour whose turn it is; after any move or pass the turn passes to the colour opposite to the one that moved. | Unit, property |
-| Move | At the protocol level (GTP v2 play, SGF `FF[4]`) the move colour can be set explicitly, so several moves of the same colour in a row are possible; the game rules do not change, and decisions on capture, suicide and superko do not depend on it. | Unit, differential |
-| Move | The opponent's stones are removed first, then suicide is checked: a move that captures a chain and frees liberties is legal. | Scenario, mutation |
-| Undo | Undo after Play or Pass returns a state equal to the original: colouring, turn, pass counter, captures, hash and superko history. The turn is restored from the journal, not from the colour of the last stone. | Property-based |
-| Groups | Chains and liberties from union-find match a naive flood fill. | Differential |
-| Groups | Incremental liberty counting equals a full recount. | Property-based |
-| Superko | The incremental hash equals the hash computed from scratch. | Property-based |
-| Superko | A move that recreates any previously seen colouring is rejected; the decision matches the oracle. | Differential, scenario |
-| Superko | A pass does not change the colouring and does not violate superko. | Unit |
-| Scoring | Black's score + White's score + neutral points = N². | Property-based |
-| Scoring | The result of a move and of scoring is invariant under the 8 board symmetries. | Metamorphic |
-| Scoring | Swapping colours swaps the players' scores (adjusted for komi and turn). | Metamorphic |
-| Scoring | Empty board: score 0:0, komi decides the winner. | Unit |
-| Scoring | An empty region that touches stones of both colours (or of neither) is neutral and is not counted for anyone. | Unit, metamorphic |
-| SGF | parse(write(game)) equals the original game. | Round-trip, property |
-| SGF | On arbitrary input the parser throws only SgfParseException, does not fail otherwise and does not hang. | Fuzzing |
-| SGF | Escaping (`\]` and `\\`), compound properties and nested variations are handled correctly. | Boundary, unit |
-| SGF | Replaying a game from SGF gives the same position as playing the same moves manually. | Metamorphic |
-| GTP | Every command gets a response of the form "= ..." or "? ..." with a terminating empty line. | Contract |
-| GTP | boardsize outside the 9-19 range returns "unacceptable size"; valid values are accepted. | Boundary |
-| GTP | An unknown command and invalid arguments do not break the session. | Scenario, fuzzing |
-| GTP | If a command has a numeric id, the response (both success and error) starts with `=id` or `?id`. | Contract |
-| Game | The game ends exactly after two consecutive passes (regardless of their colours); any move between passes resets the counter. After the end, Play and Pass return GameOver and do not change the state. | Unit, property |
-| Size | The public API rejects 8 and 20, accepts 9 and 19, and all values 10-18 behave the same. | Boundary, mutation |
-| Benson (NTH) | A chain recognised as unconditionally alive cannot be captured by any sequence of the opponent's moves (enumeration on small boards). | Exhaustive enumeration |
-| Benson (NTH) | The result does not depend on the order in which chains are processed and is invariant under board symmetries. | Property, metamorphic |
-| Marking (NTH) | Marking applies to a whole chain; mixed or empty marking is rejected. | Unit, property |
-| Marking (NTH) | Scoring with marking equals scoring the board from which these stones have been physically removed. | Differential |
-| Handicap (NTH) | The number and positions of stones match the table; after the handicap White moves first. | Unit, boundary |
+| Id | Layer | Property | Testing technique |
+| :---- | :---- | :---- | :---- |
+| MV1 | Move | After any legal move (with suicide forbidden) there is no chain without liberties on the board. | Property-based |
+| MV2 | Move | Number of stones on the board = number placed - number removed. | Property-based |
+| MV3 | Move | A move to an occupied point or outside the board is rejected. If a move violates several rules, the first reason in the order GameOver - OutOfBounds - Occupied - Suicide - Superko is returned. | Unit, boundary |
+| MV4 | Move | A rejected move does not change the state (atomicity). | Property-based |
+| MV5 | Move | Play and Pass without an explicit colour are made by the colour whose turn it is; after any move or pass the turn passes to the colour opposite to the one that moved. | Unit, property |
+| MV6 | Move | At the protocol level (GTP v2 play, SGF `FF[4]`) the move colour can be set explicitly, so several moves of the same colour in a row are possible; the game rules do not change, and decisions on capture, suicide and superko do not depend on it. | Unit, differential |
+| MV7 | Move | The opponent's stones are removed first, then suicide is checked: a move that captures a chain and frees liberties is legal. | Scenario, mutation |
+| UN1 | Undo | Undo after Play or Pass returns a state equal to the original: colouring, turn, pass counter, captures, hash and superko history. The turn is restored from the journal, not from the colour of the last stone. | Property-based |
+| GR1 | Groups | Chains and liberties from union-find match a naive flood fill. | Differential |
+| GR2 | Groups | Incremental liberty counting equals a full recount. | Property-based |
+| SK1 | Superko | The incremental hash equals the hash computed from scratch. | Property-based |
+| SK2 | Superko | A move that recreates any previously seen colouring is rejected; the decision matches the oracle. | Differential, scenario |
+| SK3 | Superko | A pass does not change the colouring and does not violate superko. | Unit |
+| SC1 | Scoring | Black's score + White's score + neutral points = N². | Property-based |
+| SC2 | Scoring | The result of a move and of scoring is invariant under the 8 board symmetries. | Metamorphic |
+| SC3 | Scoring | Swapping colours swaps the players' scores (adjusted for komi and turn). | Metamorphic |
+| SC4 | Scoring | Empty board: score 0:0, komi decides the winner. | Unit |
+| SC5 | Scoring | An empty region that touches stones of both colours (or of neither) is neutral and is not counted for anyone. | Unit, metamorphic |
+| SGF1 | SGF | parse(write(game)) equals the original game. | Round-trip, property |
+| SGF2 | SGF | On arbitrary input the parser throws only SgfParseException, does not fail otherwise and does not hang. | Fuzzing |
+| SGF3 | SGF | Escaping (`\]` and `\\`), compound properties and nested variations are handled correctly. | Boundary, unit |
+| SGF4 | SGF | Replaying a game from SGF gives the same position as playing the same moves manually. | Metamorphic |
+| GTP1 | GTP | Every command gets a response of the form "= ..." or "? ..." with a terminating empty line. | Contract |
+| GTP2 | GTP | boardsize outside the 9-19 range returns "unacceptable size"; valid values are accepted. | Boundary |
+| GTP3 | GTP | An unknown command and invalid arguments do not break the session. | Scenario, fuzzing |
+| GTP4 | GTP | If a command has a numeric id, the response (both success and error) starts with `=id` or `?id`. | Contract |
+| GM1 | Game | The game ends exactly after two consecutive passes (regardless of their colours); any move between passes resets the counter. After the end, Play and Pass return GameOver and do not change the state. | Unit, property |
+| SZ1 | Size | The public API rejects 8 and 20, accepts 9 and 19, and all values 10-18 behave the same. | Boundary, mutation |
+| BN1 | Benson (NTH) | A chain recognised as unconditionally alive cannot be captured by any sequence of the opponent's moves (enumeration on small boards). | Exhaustive enumeration |
+| BN2 | Benson (NTH) | The result does not depend on the order in which chains are processed and is invariant under board symmetries. | Property, metamorphic |
+| DS1 | Marking (NTH) | Marking applies to a whole chain; mixed or empty marking is rejected. | Unit, property |
+| DS2 | Marking (NTH) | Scoring with marking equals scoring the board from which these stones have been physically removed. | Differential |
+| HC1 | Handicap (NTH) | The number and positions of stones match the table; after the handicap White moves first. | Unit, boundary |
 
 This list is open and extensible: during development every boundary case or defect found will extend the specification with a new property or a regression test.
 
