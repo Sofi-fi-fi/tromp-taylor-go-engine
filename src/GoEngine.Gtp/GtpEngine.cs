@@ -9,6 +9,11 @@ internal sealed class GtpEngine
     // genmove's default seed; fixed so that a session replays identically.
     public const int DefaultSeed = 20261127;
 
+    // genmove's playouts in the binary: more than the 361 points of 19x19, so every candidate gets at least one,
+    // and within a limit of about 2 s per move. Measured for genmove b on an empty board (Release, median of 5 on a
+    // shared machine, so rough): 9x9 0.12 s, 13x13 0.39 s, 19x19 1.4 s; a session's first 19x19 move took 2.1 s.
+    public const int DefaultPlayouts = 500;
+
     // GTP's standard board, used until the controller sends boardsize.
     private const int StartingSize = 19;
 
@@ -25,6 +30,7 @@ internal sealed class GtpEngine
     private readonly Dictionary<string, Command> _commands = new(StringComparer.Ordinal);
     private readonly IGoEngineFactory _factory;
     private readonly Random _random;
+    private readonly MonteCarloMovePicker _picker;
     private IGoEngine _game;
     private int _size = StartingSize;
 
@@ -42,11 +48,14 @@ internal sealed class GtpEngine
 
     internal string? LastUnexpectedException { get; private set; }
 
-    public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed)
+    // playouts defaults to 0, genmove's plain random choice, so tests and fuzz sessions that do not ask for Monte
+    // Carlo stay fast and keep their pinned answers; the binary asks for DefaultPlayouts.
+    public GtpEngine(IGoEngineFactory factory, int seed = DefaultSeed, int playouts = 0)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _factory = factory;
         _random = new Random(seed);
+        _picker = new MonteCarloMovePicker(factory, playouts);
         RuleSet rules = RuleSet.Create(StartingSize);
         _komi = rules.Komi;
         _game = factory.NewGame(rules);
@@ -254,10 +263,9 @@ internal sealed class GtpEngine
             return GtpResponse.Failure("syntax error");
         }
 
-        PositionSnapshot position = _game.Snapshot();
         // genmove never fails (spec 6.3.3), but after two passes the engine accepts no move: answer pass. The
         // position does not change, so the marks stay; marking is done once the game is over.
-        if (position.IsOver)
+        if (_game.Snapshot().IsOver)
         {
             return GtpResponse.Success("pass");
         }
@@ -265,51 +273,16 @@ internal sealed class GtpEngine
         // From here genmove plays or passes, and either changes the position.
         _dead.Clear();
 
-        Point[] candidates = Candidates(position, color.ToPointState());
-        _random.Shuffle(candidates);
-        foreach (Point point in candidates)
+        // The picker leaves the game as it was and returns only a move the game accepts, so Play cannot fail here.
+        // Komi is the adapter's: the rule set does not know what the controller set.
+        if (_picker.Choose(_game, RuleSet.Create(_size), color, _komi, _random) is Point point)
         {
-            // A rejected Play changes nothing, so trying candidates in random order picks a random legal move
-            // without repeating the rules here.
-            if (_game.Play(point, color).IsOk)
-            {
-                return GtpResponse.Success(GtpCoordinates.FormatVertex(point, _size));
-            }
+            _game.Play(point, color);
+            return GtpResponse.Success(GtpCoordinates.FormatVertex(point, _size));
         }
 
         _game.Pass(color);
         return GtpResponse.Success("pass");
-    }
-
-    // Empty points other than the mover's own eyes (all on-board neighbours are the mover's stones).
-    private Point[] Candidates(PositionSnapshot position, PointState own)
-    {
-        var candidates = new List<Point>();
-        for (int y = 0; y < _size; y++)
-        {
-            for (int x = 0; x < _size; x++)
-            {
-                var point = new Point(x, y);
-                if (position[point] == PointState.Empty && !IsOwnEye(position, point, own))
-                {
-                    candidates.Add(point);
-                }
-            }
-        }
-
-        return [.. candidates];
-    }
-
-    private static bool IsOwnEye(PositionSnapshot position, Point point, PointState own)
-    {
-        Point[] neighbours =
-        [
-            point with { X = point.X - 1 },
-            point with { X = point.X + 1 },
-            point with { Y = point.Y - 1 },
-            point with { Y = point.Y + 1 },
-        ];
-        return neighbours.Where(position.Contains).All(neighbour => position[neighbour] == own);
     }
 
     private string FinalScore()
