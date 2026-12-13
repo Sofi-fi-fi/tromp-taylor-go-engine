@@ -5,7 +5,8 @@ using Xunit;
 
 namespace GoEngine.Tests.Sgf;
 
-// FF[4] go.html: HA is the handicap count, AB the stones it places; read only as fixed placement.
+// FF[4] go.html: HA is the handicap count, AB the stones it places. Fixed placement is read as a Handicap,
+// any other placement as a Setup with White to move.
 public class HandicapGameTests
 {
     private static readonly ReferenceEngineFactory Engines = new();
@@ -32,43 +33,76 @@ public class HandicapGameTests
     }
 
     [Theory]
-    [InlineData("(;SZ[19]HA[2]AB[dd][pp])")]
-    [InlineData("(;SZ[19]HA[2]AB[dp])")]
-    [InlineData("(;SZ[19]HA[2]AB[dp][pd][dd])")]
-    [InlineData("(;SZ[19]HA[3]AB[dp][pd])")]
-    public void ToRecord_AbOtherThanTheFixedPoints_Throws(string text)
+    [InlineData("(;SZ[19]HA[2]AB[dd][pp])", 19, "dd pp")]
+    [InlineData("(;SZ[19]HA[1]AB[dp])", 19, "dp")]
+    [InlineData("(;SZ[10]HA[2]AB[cg][gc])", 10, "cg gc")]
+    [InlineData("(;SZ[9]HA[3]AB[aa:ca])", 9, "aa ba ca")]
+    [InlineData("(;SZ[13]HA[4]AB[cc:dd])", 13, "cc dc cd dd")]
+    public void ToRecord_FreeHandicap_IsASetupWithWhiteToMove(string text, int size, string black)
     {
-        // Catches: the first one, D16 Q4, is the other diagonal: GTP rows read from the top.
-        AssertMappingError(text);
+        // Catches: the first one, D16 Q4, is the other diagonal (GTP rows read from the top), so not the fixed points.
+        GameRecord record = Map(text);
+
+        Assert.Equal(0, record.Handicap);
+        Assert.Equal(SgfGameMapperTests.Position(size, black, toMove: Color.White), record.Setup);
     }
 
     [Theory]
-    [InlineData("(;SZ[19]AB[dp][pd])")]
-    [InlineData("(;SZ[19]HA[2])")]
-    [InlineData("(;SZ[19]HA[2]AB[dp][pd]AW[aa])")]
-    [InlineData("(;SZ[19]HA[2]AB[dp][pd]AE[aa])")]
-    [InlineData("(;SZ[19]AW[dp][pd])")]
-    public void ToRecord_FreePlacement_Throws(string text)
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd]AW[aa])", "aa", Color.White)]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd]AE[aa])", "", Color.White)]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd]PL[B])", "", Color.Black)]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd]PL[W])", "", Color.White)]
+    public void ToRecord_FixedPointsWithOtherSetup_IsASetup(string text, string white, Color toMove)
     {
-        AssertMappingError(text);
+        // A Handicap is the fixed stones alone: with AW, AE or PL the position is a Setup.
+        GameRecord record = Map(text);
+
+        Assert.Equal(0, record.Handicap);
+        Assert.Equal(SgfGameMapperTests.Position(19, "dp pd", white, toMove), record.Setup);
     }
 
     [Theory]
-    [InlineData("(;SZ[19]HA[0])")]
-    [InlineData("(;SZ[19]HA[1]AB[dp])")]
-    [InlineData("(;SZ[19]HA[10]AB[dp][pd])")]
+    [InlineData("(;SZ[19]AB[dp][pd])", "dp pd", "")]
+    [InlineData("(;SZ[19]AW[dp][pd])", "", "dp pd")]
+    public void ToRecord_PlacementWithoutHa_IsASetupWithBlackToMove(string text, string black, string white)
+    {
+        Assert.Equal(SgfGameMapperTests.Position(19, black, white), Map(text).Setup);
+    }
+
+    [Fact]
+    public void ToRecord_HaZeroAlone_IsAGameWithoutHandicap()
+    {
+        // HA counts the AB stones: zero stones, zero handicap.
+        Assert.Equal(Map("(;SZ[19])"), Map("(;SZ[19]HA[0])"));
+    }
+
+    [Theory]
+    [InlineData("(;SZ[19]HA[2])", 2, 0)]
+    [InlineData("(;SZ[19]HA[2]AB[dp])", 2, 1)]
+    [InlineData("(;SZ[19]HA[2]AB[dp][pd][dd])", 2, 3)]
+    [InlineData("(;SZ[19]HA[3]AB[dp][pd])", 3, 2)]
+    [InlineData("(;SZ[19]HA[10]AB[dp][pd])", 10, 2)]
+    [InlineData("(;SZ[9]HA[3]AB[aa:bb])", 3, 4)]
+    [InlineData("(;SZ[9]HA[2]AW[cc][gg])", 2, 0)]
+    public void ToRecord_HaNotTheNumberOfAbStones_Throws(string text, int handicap, int stones)
+    {
+        // A compressed list counts its stones, not its values: aa:bb is four.
+        Assert.Equal($"HA[{handicap}] is not the number of AB stones ({stones}).", AssertMappingError(text).Message);
+    }
+
+    [Theory]
     [InlineData("(;SZ[19]HA[x]AB[dp][pd])")]
     [InlineData("(;SZ[19]HA[2][3]AB[dp][pd])")]
-    [InlineData("(;SZ[10]HA[2]AB[cg][gc])")]
-    public void ToRecord_HandicapCountNotSupported_Throws(string text)
+    [InlineData("(;SZ[19]HA[-2]AB[dp][pd])")]
+    public void ToRecord_HaNotOneNumber_Throws(string text)
     {
         AssertMappingError(text);
     }
 
     [Fact]
-    public void ToRecord_CompressedPointList_Throws()
+    public void ToRecord_ReversedRectangleInAb_Throws()
     {
-        // FF[4] allows AB[dp:pd] for a rectangle; not supported, since fixed handicap points are never one.
+        // dp:pd has its lower-left corner first: FF[4] wants the upper-left one (dd:pp would be the rectangle).
         AssertMappingError("(;SZ[19]HA[2]AB[dp:pd])");
     }
 
@@ -203,9 +237,9 @@ public class HandicapGameTests
         return SgfGameMapper.ToRecord(Assert.Single(SgfParser.Parse(text).GameTrees));
     }
 
-    private static void AssertMappingError(string text)
+    private static SgfMappingException AssertMappingError(string text)
     {
         SgfGameTree tree = Assert.Single(SgfParser.Parse(text).GameTrees);
-        Assert.Throws<SgfMappingException>(() => SgfGameMapper.ToRecord(tree));
+        return Assert.Throws<SgfMappingException>(() => SgfGameMapper.ToRecord(tree));
     }
 }

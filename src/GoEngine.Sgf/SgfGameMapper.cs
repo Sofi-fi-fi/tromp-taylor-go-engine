@@ -7,6 +7,7 @@ namespace GoEngine.Sgf;
 /// <remarks>
 /// Coordinates: the first letter is the column (<c>a</c> = left, X = 0), the second the row
 /// (<c>a</c> = top, Y = 0). <see cref="Point"/> also puts <c>(0, 0)</c> at the top left, so no row is flipped.
+/// Point lists may be compressed: <c>[aa:cc]</c> is the rectangle from its upper-left to its lower-right corner.
 /// </remarks>
 public static class SgfGameMapper
 {
@@ -17,9 +18,14 @@ public static class SgfGameMapper
     private const string KomiFormat = "0.############################";
 
     /// <summary>Reads the main line: the first variation at every branch.</summary>
+    /// <remarks>
+    /// <c>HA</c> with <c>AB</c> on exactly its <see cref="Handicap.FixedPoints"/> is read as
+    /// <see cref="GameRecord.Handicap"/>; any other root setup as <see cref="GameRecord.Setup"/>, where <c>HA</c>
+    /// only has to count the <c>AB</c> stones.
+    /// </remarks>
     /// <param name="tree">
-    /// A Go game tree with a square board and no setup other than a fixed handicap: <c>HA</c> with <c>AB</c> on exactly
-    /// its <see cref="Handicap.FixedPoints"/>, in the root.
+    /// A Go game tree with a square board; setup (<c>AB</c>, <c>AW</c>, <c>AE</c>, <c>PL</c>) and <c>HA</c> only in the
+    /// root, with no point set twice and a liberty for every chain.
     /// </param>
     /// <param name="allowSuicide">The <see cref="RuleSet.AllowSuicide"/> of the record; SGF has no property for it.</param>
     /// <exception cref="SgfMappingException">The tree describes a game that is not supported.</exception>
@@ -28,7 +34,7 @@ public static class SgfGameMapper
         ArgumentNullException.ThrowIfNull(tree);
 
         RuleSet rules = ReadRules(tree.Sequence[0], allowSuicide);
-        int handicap = ReadHandicap(tree.Sequence[0], rules.Size);
+        (int handicap, PositionSnapshot? setup) = ReadStart(tree.Sequence[0], rules.Size);
         var moves = new List<GameMove>();
         bool isRoot = true;
         SgfGameTree current = tree;
@@ -43,7 +49,7 @@ public static class SgfGameMapper
 
             if (current.Variations.Count == 0)
             {
-                return new GameRecord(rules, moves, handicap);
+                return setup is null ? new GameRecord(rules, moves, handicap) : WithSetup(rules, setup, moves);
             }
 
             current = current.Variations[0];
@@ -51,8 +57,9 @@ public static class SgfGameMapper
     }
 
     /// <summary>
-    /// Writes the record as one sequence: a root node with <c>FF</c>, <c>GM</c>, <c>SZ</c>, <c>KM</c> and, for a handicap
-    /// game, <c>HA</c> and <c>AB</c>, then one node per move.
+    /// Writes the record as one sequence: a root node with <c>FF</c>, <c>GM</c>, <c>SZ</c>, <c>KM</c> and the start
+    /// position, then one node per move. A handicap is written as <c>HA</c> and <c>AB</c>; a setup as <c>AB</c> and
+    /// <c>AW</c>, compressed and only for a color with stones, and always <c>PL</c>.
     /// </summary>
     public static SgfGameTree ToTree(GameRecord record)
     {
@@ -70,6 +77,15 @@ public static class SgfGameMapper
             // AB in the fixed placement order, so a file written here lists the stones as GTP places them.
             root.Add(new SgfProperty("HA", record.Handicap.ToString(CultureInfo.InvariantCulture)));
             root.Add(new SgfProperty("AB", Handicap.FixedPoints(record.Rules.Size, record.Handicap).Select(FormatPoint)));
+        }
+
+        if (record.Setup is PositionSnapshot setup)
+        {
+            AddStones(root, "AB", setup, PointState.Black);
+            AddStones(root, "AW", setup, PointState.White);
+
+            // Always written, so the side to move does not depend on the reader's default.
+            root.Add(new SgfProperty("PL", setup.ToMove == Color.Black ? "B" : "W"));
         }
 
         var nodes = new List<SgfNode>(record.Moves.Count + 1) { new(root) };
@@ -137,47 +153,151 @@ public static class SgfGameMapper
         }
     }
 
-    // HA and AB together, in the root, with AB exactly the fixed points of HA (in any order): the only setup that
-    // GameRecord can hold. Free placement would need a position, not a stone count. 0 when neither is present.
-    private static int ReadHandicap(SgfNode root, int size)
+    // The start position from the root: a fixed handicap count, or a setup position, or neither.
+    private static (int Handicap, PositionSnapshot? Setup) ReadStart(SgfNode root, int size)
     {
         SgfProperty? count = root.Properties.FirstOrDefault(p => p.Identifier == "HA");
-        SgfProperty? black = root.Properties.FirstOrDefault(p => p.Identifier == "AB");
-        if (count is null && black is null)
+        SgfProperty? player = root.Properties.FirstOrDefault(p => p.Identifier == "PL");
+
+        // FF[4]: a point must not be set twice in one node, inside one property or across AB, AW and AE.
+        var seen = new HashSet<Point>();
+        List<Point> black = ReadSetupList(root, "AB", size, seen);
+        List<Point> white = ReadSetupList(root, "AW", size, seen);
+        List<Point> empty = ReadSetupList(root, "AE", size, seen);
+        bool hasSetup = root.Properties.Any(p => p.Identifier is "AB" or "AW" or "AE") || player is not null;
+
+        int stones = 0;
+        if (count is not null)
         {
-            return 0;
+            if (!int.TryParse(Single(count), NumberStyles.None, CultureInfo.InvariantCulture, out stones))
+            {
+                throw new SgfMappingException($"HA[{count.Values[0]}] is not a number.");
+            }
+
+            // FF[4] makes HA informational: it is kept only as a fixed handicap, but must agree with the stones.
+            if (stones != black.Count)
+            {
+                throw new SgfMappingException($"HA[{stones}] is not the number of AB stones ({black.Count}).");
+            }
         }
 
-        if (count is null || black is null)
+        if (!hasSetup)
         {
-            throw new SgfMappingException("HA and AB must come together: only fixed handicap placement is supported.");
+            return (0, null);
         }
 
-        if (!int.TryParse(Single(count), NumberStyles.None, CultureInfo.InvariantCulture, out int stones))
+        // The fixed stones alone are a Handicap, so such a game keeps the GTP-compatible round trip.
+        if (count is not null && white.Count == 0 && empty.Count == 0 && player is null && IsFixedPlacement(size, black))
         {
-            throw new SgfMappingException($"HA[{count.Values[0]}] is not a number.");
+            return (stones, null);
         }
 
-        IReadOnlyList<Point> fixedPoints;
+        // FF[4] go.html: without PL, White moves first in a handicap game and Black otherwise.
+        Color toMove = player is null
+            ? (count is null ? Color.Black : Color.White)
+            : Single(player) switch
+            {
+                "B" => Color.Black,
+                "W" => Color.White,
+                string value => throw new SgfMappingException($"PL[{value}] is not B or W."),
+            };
+
+        // AE needs no step: the start board is empty, so clearing a point changes nothing.
+        var coloring = new PointState[size * size];
+        foreach (Point point in black)
+        {
+            coloring[(point.Y * size) + point.X] = PointState.Black;
+        }
+
+        foreach (Point point in white)
+        {
+            coloring[(point.Y * size) + point.X] = PointState.White;
+        }
+
+        return (0, new PositionSnapshot(size, coloring, toMove, 0, 0, 0));
+    }
+
+    private static bool IsFixedPlacement(int size, List<Point> black)
+    {
         try
         {
-            fixedPoints = Handicap.FixedPoints(size, stones);
+            return black.ToHashSet().SetEquals(Handicap.FixedPoints(size, black.Count));
         }
-        catch (ArgumentOutOfRangeException e)
+        catch (ArgumentOutOfRangeException)
         {
-            throw new SgfMappingException($"Unsupported handicap: {e.Message}", e);
+            // No fixed placement for this count and size: the stones are a free placement.
+            return false;
+        }
+    }
+
+    private static GameRecord WithSetup(RuleSet rules, PositionSnapshot setup, List<GameMove> moves)
+    {
+        try
+        {
+            return new GameRecord(rules, setup, moves);
+        }
+        catch (ArgumentException e)
+        {
+            // GameRecord checks the liberties (through Core); the file is what is wrong, so the mapper's error is thrown.
+            throw new SgfMappingException($"Unsupported setup: {e.Message}", e);
+        }
+    }
+
+    // The points of every value of the property; an absent property is an empty list.
+    private static List<Point> ReadSetupList(SgfNode node, string identifier, int size, HashSet<Point> seen)
+    {
+        var points = new List<Point>();
+        foreach (SgfProperty property in node.Properties.Where(p => p.Identifier == identifier))
+        {
+            foreach (string value in property.Values)
+            {
+                foreach (Point point in ReadPointListValue(identifier, value, size))
+                {
+                    if (!seen.Add(point))
+                    {
+                        throw new SgfMappingException($"[{FormatPoint(point)}] is set more than once in one node.");
+                    }
+
+                    points.Add(point);
+                }
+            }
         }
 
-        // ReadPoint rejects a compressed list such as [dp:pd] (fixed points never form a rectangle); a pass value
-        // it accepts as a move is no stone here.
-        HashSet<Point> placed = [.. black.Values.Select(value => ReadPoint(value, size)
-            ?? throw new SgfMappingException($"AB[{value}] is not a point."))];
-        if (!placed.SetEquals(fixedPoints))
+        return points;
+    }
+
+    // FF[4] list of points: a point, or the compose value "xy:zw", the rectangle from its upper-left corner xy to its
+    // lower-right corner zw. The lexer has already unescaped the value, so "\:" reads as ":" here; harmless, as a valid
+    // point holds neither ':' nor '\'. No pass value: "" and "tt" set no stone, so they are errors in a list.
+    private static IEnumerable<Point> ReadPointListValue(string identifier, string value, int size)
+    {
+        string[] corners = value.Split(':');
+        if (corners.Length > 2
+            || !TryParsePoint(corners[0], size, out Point first)
+            || !TryParsePoint(corners[^1], size, out Point last)
+            // FF[4]: corners in this order only, and a 1x1 rectangle must be written as a point.
+            || last.X < first.X
+            || last.Y < first.Y
+            || (corners.Length == 2 && first == last))
         {
-            throw new SgfMappingException($"AB is not the fixed placement of HA[{stones}]: free placement is not supported.");
+            throw new SgfMappingException($"{identifier}[{value}] is not a point or a rectangle on a {size}x{size} board.");
         }
 
-        return stones;
+        return Rectangle(first, last);
+    }
+
+    private static List<Point> Rectangle(Point first, Point last)
+    {
+        var points = new List<Point>();
+        for (int y = first.Y; y <= last.Y; y++)
+        {
+            for (int x = first.X; x <= last.X; x++)
+            {
+                points.Add(new Point(x, y));
+            }
+        }
+
+        return points;
     }
 
     private static void ReadMove(SgfNode node, bool isRoot, int size, List<GameMove> moves)
@@ -198,8 +318,9 @@ public static class SgfGameMapper
                     Color color = property.Identifier == "B" ? Color.Black : Color.White;
                     move = new GameMove(color, ReadPoint(Single(property), size));
                     break;
-                case "AB" or "HA":
-                    // Read by ReadHandicap from the root; later they would change a position already being played.
+                case "AB" or "AW" or "AE" or "PL" or "HA":
+                    // Read by ReadStart from the root. A record is one start position plus moves: a position changed
+                    // mid-game has no place in the superko history, so setup in a later node is not supported.
                     if (!isRoot)
                     {
                         throw new SgfMappingException($"{property.Identifier} is allowed only in the root node.");
@@ -207,9 +328,6 @@ public static class SgfGameMapper
 
                     setup = true;
                     break;
-                case "AW" or "AE" or "PL":
-                    // Free setup positions are not supported: GameRecord holds a handicap count, not a position.
-                    throw new SgfMappingException($"{property.Identifier} (setup) is not supported.");
                 case "GM" or "SZ" or "KM":
                     // Read from the root only: later, moves would already be mapped with other rules.
                     if (!isRoot)
@@ -242,12 +360,79 @@ public static class SgfGameMapper
             return null;
         }
 
+        return TryParsePoint(value, size, out Point point)
+            ? point
+            : throw new SgfMappingException($"[{value}] is not a point on a {size}x{size} board.");
+    }
+
+    private static bool TryParsePoint(string value, int size, out Point point)
+    {
+        point = default;
         if (value.Length != 2 || !OnBoard(value[0], size) || !OnBoard(value[1], size))
         {
-            throw new SgfMappingException($"[{value}] is not a point on a {size}x{size} board.");
+            return false;
         }
 
-        return new Point(value[0] - 'a', value[1] - 'a');
+        point = new Point(value[0] - 'a', value[1] - 'a');
+        return true;
+    }
+
+    private static void AddStones(List<SgfProperty> root, string identifier, PositionSnapshot setup, PointState color)
+    {
+        List<string> values = CompressPoints(setup, color);
+
+        // A property needs at least one value, so a color without stones has no property.
+        if (values.Count > 0)
+        {
+            root.Add(new SgfProperty(identifier, values));
+        }
+    }
+
+    // Greedy, row-major: from the first uncovered stone as far right as possible, then down while the whole row
+    // segment is stones. Linear in the board, always valid and one text per position, but not always the fewest
+    // rectangles. FF[4] forbids a point twice, so the fewest would be a minimum partition (polynomial, by bipartite
+    // matching; only a cover with overlaps is NP-hard): much more code to save a few bytes.
+    private static List<string> CompressPoints(PositionSnapshot setup, PointState color)
+    {
+        var values = new List<string>();
+        var covered = new HashSet<Point>();
+        for (int y = 0; y < setup.Size; y++)
+        {
+            for (int x = 0; x < setup.Size; x++)
+            {
+                if (!IsOpen(x, y))
+                {
+                    continue;
+                }
+
+                int right = x;
+                while (IsOpen(right + 1, y))
+                {
+                    right++;
+                }
+
+                int bottom = y;
+                while (Enumerable.Range(x, right - x + 1).All(column => IsOpen(column, bottom + 1)))
+                {
+                    bottom++;
+                }
+
+                var first = new Point(x, y);
+                var last = new Point(right, bottom);
+                covered.UnionWith(Rectangle(first, last));
+
+                // FF[4]: a 1x1 rectangle must be written as a point.
+                values.Add(first == last ? FormatPoint(first) : $"{FormatPoint(first)}:{FormatPoint(last)}");
+            }
+        }
+
+        return values;
+
+        bool IsOpen(int x, int y)
+        {
+            var point = new Point(x, y);
+            return setup.Contains(point) && setup[point] == color && !covered.Contains(point);
+        }
     }
 
     private static string FormatPoint(Point point)
