@@ -87,7 +87,9 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 7. Player's score: a player's final result is calculated as the sum of the number of their stones on the board and the number of empty points that reach only their colour.
 8. The winner is the player with the higher final result. When calculating White's final result, the komi compensation value (7.5 points by default) is added to their score. If the final scores are equal, the result is a draw.
 
-Unlike the original Tromp-Taylor rules, where suicide is a legal move, in this project it is forbidden by default, which corresponds to generally accepted tournament regulations. Switching between the original and the modified behaviour is supported as the RuleSet.AllowSuicide setting. Both configurations are tested. Tromp-Taylor rule 2 (alternation) is implemented as the default behaviour. For compatibility with GTP v2 and SGF `FF[4]`, which allow several moves of the same colour in a row, a move or a pass can be made with an explicitly specified colour.
+This list is the project's own restatement; "Rule N" and "Comment N" in code comments and tests refer to the numbered rules and comments on Tromp's page (the URL below the next paragraph).
+
+Unlike the original Tromp-Taylor rules, where suicide is a legal move, in this project it is forbidden by default, which corresponds to generally accepted tournament regulations. Switching between the original and the modified behaviour is supported as the RuleSet.AllowSuicide setting. Both configurations are tested. Tromp-Taylor rule 5 (alternation, item 2 of our list) is implemented as the default behaviour. For compatibility with GTP v2 and SGF `FF[4]`, which allow several moves of the same colour in a row, a move or a pass can be made with an explicitly specified colour.
 
 Tromp-Taylor rules: <https://tromp.github.io/go.html>
 
@@ -146,7 +148,7 @@ Tromp-Taylor rules: <https://tromp.github.io/go.html>
 | Type | Responsibility |
 | :---- | :---- |
 | Board | Array of points, size, neighbours, colouring; cloning and value comparison. |
-| GroupTracker | Union-find over chains, incremental liberty tracking, merging chains when a stone is placed and removing a whole chain on capture. All changes of a move are recorded in a journal, and undo rolls them back in reverse order. |
+| ChainTracker | Union-find over chains, incremental liberty tracking, merging chains when a stone is placed and removing a whole chain on capture. All changes of a move are recorded in a journal, and undo rolls them back in reverse order. |
 | MoveResolver | Move algorithm: validation, placement, capture of the opponent's chains, suicide check, superko check. |
 | ZobristTable / PositionHash | Random keys (with a fixed seed), incremental hash update. |
 | SuperkoHistory | Occurrence counter of hashes that have occurred, undo support. |
@@ -170,6 +172,7 @@ The table lists the invariants and properties of the system's core logic that ar
 | MV5 | Move | Play and Pass without an explicit colour are made by the colour whose turn it is; after any move or pass the turn passes to the colour opposite to the one that moved. | Unit, property |
 | MV6 | Move | At the protocol level (GTP v2 play, SGF `FF[4]`) the move colour can be set explicitly, so several moves of the same colour in a row are possible; the game rules do not change, and decisions on capture, suicide and superko do not depend on it. | Unit, differential |
 | MV7 | Move | The opponent's stones are removed first, then suicide is checked: a move that captures a chain and frees liberties is legal. | Scenario, mutation |
+| MV8 | Move | Each removed stone is counted in the removed-stones counter of its own colour, including the player's own stones when suicide is allowed. | Property-based |
 | UN1 | Undo | Undo after Play or Pass returns a state equal to the original: colouring, turn, pass counter, captures, hash and superko history. The turn is restored from the journal, not from the colour of the last stone. | Property-based |
 | GR1 | Groups | Chains and liberties from union-find match a naive flood fill. | Differential |
 | GR2 | Groups | Incremental liberty counting equals a full recount. | Property-based |
