@@ -8,7 +8,7 @@ internal static class TestCategory
 
     // Too slow for every mutant: 100 000 fuzzed SGF inputs (SgfFuzzTests in GoEngine.Tests.Sgf), random games on
     // boards up to 19x19 against the Reference, every move sequence one turn longer than in the fast suite, every 3x3
-    // coloring after one pass, and the Reference's symmetry property.
+    // coloring after one pass, the Reference's symmetry property, and 100 games of Monte Carlo against a random player.
     public const string Heavy = "Heavy";
 
     // On demand, too long for any regular run: 4x4 colorings against the Reference, an even sample of 20 000 unless
