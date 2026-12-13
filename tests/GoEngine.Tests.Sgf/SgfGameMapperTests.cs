@@ -540,6 +540,16 @@ public class SgfGameMapperTests
         Assert.Equal("(;FF[4]GM[1]SZ[9]KM[7.5])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
     }
 
+    [Fact]
+    public void ToRecordOfToTree_AllowSuicide_IsLostUnlessPassedAgain()
+    {
+        GameRecord record = new(RuleSet.Create(9, allowSuicide: true), []);
+        SgfGameTree tree = SgfGameMapper.ToTree(record);
+
+        Assert.False(SgfGameMapper.ToRecord(tree).Rules.AllowSuicide);
+        Assert.Equal(record, SgfGameMapper.ToRecord(tree, allowSuicide: true));
+    }
+
     [Theory]
     [InlineData(0, 0, "aa")]
     [InlineData(18, 0, "sa")]

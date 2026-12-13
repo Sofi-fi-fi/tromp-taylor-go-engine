@@ -75,6 +75,18 @@ public class ScoreResultTests
         Assert.Equal(withoutNeutral.IsDraw, withNeutral.IsDraw);
     }
 
+    // 0, 2 and 362 points: no board has that many.
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(1, 1, 0)]
+    [InlineData(361, 0, 1)]
+    public void Constructor_CountsThatFitNoBoard_AreAccepted(int blackArea, int whiteArea, int neutralPoints)
+    {
+        ScoreResult score = new(blackArea, whiteArea, neutralPoints, 0m);
+
+        Assert.Equal((blackArea, whiteArea, neutralPoints), (score.BlackArea, score.WhiteArea, score.NeutralPoints));
+    }
+
     public static TheoryData<int, int, int, string> NegativeCounts => new()
     {
         { -1, 0, 0, "blackArea" },
