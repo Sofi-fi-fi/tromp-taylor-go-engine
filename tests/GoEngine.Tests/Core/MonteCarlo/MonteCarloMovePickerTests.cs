@@ -328,6 +328,38 @@ public class MonteCarloMovePickerTests
         Assert.Equal(CapturePoint, choice);
     }
 
+    // The rule set's komi of 100 loses every playout for Black and wins every one for White, so with it all
+    // candidates tie and the first in shuffled order is returned; only the komi argument makes the capture matter.
+    [Theory]
+    [MemberData(nameof(Colors))]
+    public void Playouts_AreJudgedByTheKomiArgumentNotTheRuleSetKomi(Color color)
+    {
+        RuleSet rules = RuleSet.CreateForTests(7, komi: 100m);
+        PositionSnapshot black = Diagram.Parse(CapturePosition);
+        IGoEngine game = Factory.Load(rules, color == Color.Black ? black : ColorSwap.Apply(black));
+        var picker = new MonteCarloMovePicker(Factory, 200);
+
+        for (int seed = 1; seed <= 5; seed++)
+        {
+            Assert.Equal(CapturePoint, picker.Choose(game, rules, color, 0.5m, new Random(seed)));
+        }
+    }
+
+    // The expected factor 3 is a literal, so a changed constant fails here.
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(7, false)]
+    [InlineData(5, true)] // Catches: a pass count that a move does not reset, which ends the game at White's second pass.
+    public void Playout_ThatNeverEnds_StopsAfterThreeMovesPerPoint(int size, bool whiteAlwaysPasses)
+    {
+        RuleSet rules = RuleSet.CreateForTests(size);
+        var factory = new EndlessFactory(whiteAlwaysPasses);
+
+        new MonteCarloMovePicker(factory, 1).Choose(Factory.NewGame(rules), rules, Color.Black, 7.5m, new Random(1));
+
+        Assert.Equal(3 * size * size, factory.Moves);
+    }
+
     [Theory]
     [MemberData(nameof(ColorsAndBudgets))]
     public void NoLegalCandidate_Passes(Color color, int playouts)
@@ -461,6 +493,86 @@ public class MonteCarloMovePickerTests
             point with { Y = point.Y + 1 },
         ];
         return neighbours.Where(position.Contains).All(neighbour => position[neighbour] == own);
+    }
+
+    // Its games never change and accept every move, or every Black move only, so nothing but the cap ends a playout.
+    private sealed class EndlessFactory(bool rejectsWhite) : IGoEngineFactory
+    {
+        private bool RejectsWhite { get; } = rejectsWhite;
+
+        // Far above any expected cap: without one the test fails here instead of hanging.
+        private const int Limit = 10_000;
+
+        // Accepted moves and passes of all games.
+        public int Moves { get; private set; }
+
+        public IGoEngine NewGame(RuleSet rules)
+        {
+            throw new NotSupportedException();
+        }
+
+        public IGoEngine Load(RuleSet rules, PositionSnapshot position)
+        {
+            return new EndlessGame(this, position);
+        }
+
+        private MoveResult Accept()
+        {
+            Moves++;
+            return Moves <= Limit
+                ? MoveResult.Success(0)
+                : throw new InvalidOperationException("The playout has no move cap.");
+        }
+
+        private sealed class EndlessGame(EndlessFactory owner, PositionSnapshot position) : IGoEngine
+        {
+            public MoveResult Play(Point point, Color color)
+            {
+                return owner.RejectsWhite && color == Color.White
+                    ? MoveResult.Rejected(MoveStatus.Suicide)
+                    : owner.Accept();
+            }
+
+            public PositionSnapshot Snapshot()
+            {
+                return position;
+            }
+
+            public ScoreResult Score()
+            {
+                return new ScoreResult(0, 0, position.Size * position.Size, 0m);
+            }
+
+            public MoveResult Play(Point point)
+            {
+                throw new NotSupportedException();
+            }
+
+            public MoveResult Pass()
+            {
+                throw new NotSupportedException();
+            }
+
+            public MoveResult Pass(Color color)
+            {
+                return owner.Accept();
+            }
+
+            public bool Undo()
+            {
+                throw new NotSupportedException();
+            }
+
+            public IReadOnlySet<Point> GetChain(Point point)
+            {
+                throw new NotSupportedException();
+            }
+
+            public IReadOnlySet<Point> GetLiberties(Point point)
+            {
+                throw new NotSupportedException();
+            }
+        }
     }
 
     private sealed class RecordingFactory : IGoEngineFactory
