@@ -52,6 +52,35 @@ public class GtpGenmoveTests
     }
 
     [Fact]
+    public void Genmove_SameCommandSequence_GivesSameAnswers()
+    {
+        string[] lines =
+        [
+            "genmove b", "genmove w", "undo", "genmove w", "clear_board", "genmove b", "undo", "genmove b",
+            "boardsize 13", "genmove b", "genmove w", "undo", "undo", "genmove b", "showboard",
+        ];
+        var first = new GtpSession();
+        var second = new GtpSession();
+
+        Assert.Equal(lines.Select(first.Run).ToList(), lines.Select(second.Run).ToList());
+    }
+
+    // The generator is created once from the seed and never rewound or reseeded, so the same empty board gets
+    // another move. Design §4 promises dependence on the call sequence only, which this keeps.
+    [Theory]
+    [InlineData("undo")]
+    [InlineData("clear_board")]
+    [InlineData("boardsize 9")]
+    public void Genmove_BackToTheSamePosition_ContinuesTheGenerator(string line)
+    {
+        var session = new GtpSession();
+
+        Assert.Equal("= C6\n\n", session.Run("genmove b"));
+        session.Setup(line);
+        Assert.Equal("= F8\n\n", session.Run("genmove b"));
+    }
+
+    [Fact]
     public void Genmove_FillsBoardButNeverOwnEye_ThenPasses()
     {
         // A1 is Black's eye from the start; Black alone fills every other point it may, then has only eyes.
