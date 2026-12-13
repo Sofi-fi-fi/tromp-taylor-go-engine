@@ -700,6 +700,17 @@ board full of Black scored 81:0:0. `Validate` lets the GTP adapter check a mark 
 and 4×4 colorings in which every chain marked alone is refused exactly when `PassAliveOracle` (§11.7) cannot
 capture it.
 
+### 12.7 Refused when marked, not when scored
+
+**Decision.** The GTP adapter refuses a pass-alive chain in `tt-mark_dead` itself; it does not store the mark
+and leave the refusal to `final_score`. [§1 Scope extension; §3 Dead stone marking via GTP]
+
+**Why.** The error answers the command that names the wrong chain. Refused only in `final_score`, it would come
+later, with several marks set, and block the score until the controller found and removed the bad one;
+`final_status_list dead` would meanwhile list a chain that cannot be dead. The early check is enough: each chain
+is judged on the position as given (§12.6), and every change of the position drops the marks (§14.25), so
+marks once accepted, or any part of them left after unmarking, are still accepted by `DeadStoneMarker.Score`.
+
 ## 13. Fixed handicap
 
 **Refines:** design.md §1 "Project scope" (Nice to have: handicap), §2 "Domain" (Terms: Handicap), §3
@@ -817,10 +828,13 @@ exception message, say) would cut it short.
 
 ### 14.9 Handler exceptions
 
-**Decision.** An exception in a handler becomes `?[id] <message>`, and the session continues. [§5 GTP:
-scenario, fuzzing row]
+**Decision.** An exception that leaves a handler becomes `?[id] <message>`, and the session continues. It is
+also counted as a bug (§14.29). [§5 GTP: scenario, fuzzing row]
 
-**Why.** No command may end the session; an unexpected error is just a failed command.
+**Why.** No command may end the session, whatever goes wrong inside it. Bad input is not such a case: handlers
+answer it with an error response of their own.
+
+**Changed.** This entry used to call an unexpected error "just a failed command"; it is now counted as well.
 
 ### 14.10 Starting game
 
@@ -897,6 +911,19 @@ through `Play`; if none is accepted the engine passes. [§3 Move selection (genm
 **Why.** A rejected `Play` changes nothing, so trying candidates in random order picks a random legal move
 without repeating the rules in the adapter. The seed makes a session replay identically.
 
+**One generator per engine.** The `Random` is created once, in the constructor; `undo`, `clear_board` and
+`boardsize` neither rewind nor reseed it, so `genmove` on the same position may answer differently later in a
+session. Design §4 promises that the result depends on the `RuleSet` and the sequence of calls, and this keeps
+it: the same commands from the start give the same answers. Rewinding on `undo` would need the generator's
+state stored with every move, and §4 does not ask for it.
+
+**Tests.** `Genmove_BackToTheSamePosition_ContinuesTheGenerator` expects exact answers (C6, then F8), which
+depend on the algorithm of `System.Random` for a given seed and of `Random.Shuffle`. .NET keeps the seeded
+algorithm for compatibility but does not guarantee it across major versions. The target framework `net10.0`
+keeps the tests on the .NET 10 runtime; `global.json` sets only the minimum SDK (10.0.100, `latestMajor`), and
+CI checks that the SDK is 10.0.x. After a move to a new major version these two values may need updating. The
+own-eye check is tested in each of the four directions with one opponent stone next to the point.
+
 ### 14.19 genmove after the game is over
 
 **Decision.** After two passes `genmove` answers `pass` and makes no move. [§3 Move after the game ends]
@@ -968,8 +995,9 @@ via GTP]
 
 **Why.** Marks name stones of one position; kept across a change, a mark could name an empty point or part of a
 chain, which `DeadStoneMarker.Score` rejects. Marking happens after the game is over, when `genmove` makes no
-move, so it must not lose the marks. The `fixed_handicap` drop cannot be observed by a test: it needs an empty
-board, which is reached only through commands that already drop the marks.
+move, so it must not lose the marks. `clear_board` and `boardsize` are tested with no move after the command,
+because an accepted `play` would drop the marks and hide a missing drop. The `fixed_handicap` drop cannot be
+observed by a test: it needs an empty board, which is reached only through commands that already drop the marks.
 
 ### 14.26 final_status_list
 
@@ -981,9 +1009,10 @@ line. An empty list is an empty result (decision 14.4). It answers before the ga
 list, so it is always `alive`. [§1 Scope extension; §3 Dead stone marking via GTP; Dead stones]
 
 **Why.** Spec 4.3: an engine that cannot tell seki from independent life reports those stones as alive. A fixed
-order makes the output comparable in tests and independent of how chains are stored. Answering before the end
-lets a controller check marks at any time; the spec makes the result meaningful only once the game is over but
-does not require a failure.
+order makes the output comparable in tests and independent of how chains are stored; the order inside a line is
+tested with a bent chain (`C5 D5 C4`), dead and alive, because a chain in one column looks the same when sorted
+by column first. Answering before the end lets a controller check marks at any time; the spec makes the result
+meaningful only once the game is over but does not require a failure.
 
 ### 14.27 final_score with marks
 
@@ -1003,6 +1032,18 @@ The Sgf copy must be the same file except the namespace. [§6 fixed FsCheck seed
 
 **Why.** Mutation runs need to lower the case count. Attribute arguments must be constants, so the environment
 can reach FsCheck only through an attribute constructor, as in GoEngine.Tests.
+
+### 14.29 Counter of unexpected exceptions
+
+**Decision.** `GtpEngine` counts the exceptions its dispatcher catches (`UnexpectedExceptions`) and keeps the
+full text of the last one, stack trace included (`LastUnexpectedException`). Both are `internal`; GTP output is
+unchanged. The fuzz property asserts that the count is 0 after every session, and its generator also produces
+`fixed_handicap`, `final_status_list`, `tt-mark_dead`, `tt-unmark_dead` and `tt-clear_dead` with valid and
+invalid arguments. [§5 GTP: fuzzing row; §6 GoEngine.Gtp techniques]
+
+**Why.** Handlers answer bad input themselves, so an exception that reaches the dispatcher is a bug. Its answer,
+`? <message>`, is a well-formed GTP error, so a fuzz test that checks only the form of responses accepts it. The
+counter makes such a bug visible to the test without ending the session (§14.9) or telling the controller more.
 
 ## 15. Performance tests
 
