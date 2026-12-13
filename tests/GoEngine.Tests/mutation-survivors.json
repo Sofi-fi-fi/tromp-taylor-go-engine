@@ -62,5 +62,12 @@
   {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfProperty.cs", "mutator": "String mutation", "original": "$\"'{identifier}' is not an FF[4] identifier (uppercase letters A-Z).\"", "replacement": "$\"\"", "class": "Defensible (message)"},
   {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfProperty.cs", "mutator": "String mutation", "original": "\"A property needs at least one value.\"", "replacement": "\"\"", "class": "Defensible (message)"},
   {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfProperty.cs", "mutator": "Statement mutation", "original": "hash.Add(Identifier, StringComparer.Ordinal);", "replacement": ";", "class": "Equivalent (hash)"},
-  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfProperty.cs", "mutator": "Statement mutation", "original": "hash.Add(value, StringComparer.Ordinal);", "replacement": ";", "class": "Equivalent (hash)"}
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfProperty.cs", "mutator": "Statement mutation", "original": "hash.Add(value, StringComparer.Ordinal);", "replacement": ";", "class": "Equivalent (hash)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/GameRecord.cs", "mutator": "Statement mutation", "original": "throw new ArgumentException($\"The setup is not {rules.Size}x{rules.Size}.\", nameof(setup));", "replacement": ";", "class": "Equivalent (repeated guard)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/GameRecord.cs", "mutator": "String mutation", "original": "$\"The setup is not {rules.Size}x{rules.Size}.\"", "replacement": "$\"\"", "class": "Defensible (message)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/GameRecord.cs", "mutator": "String mutation", "original": "\"A setup has no passes and no removed stones.\"", "replacement": "\"\"", "class": "Defensible (message)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/GameRecord.cs", "mutator": "Statement mutation", "original": "hash.Add(Setup);", "replacement": ";", "class": "Equivalent (hash)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfGameMapper.cs", "mutator": "Equality mutation", "original": "y < setup.Size", "replacement": "y <= setup.Size", "class": "Equivalent (scan bound)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfGameMapper.cs", "mutator": "Equality mutation", "original": "x < setup.Size", "replacement": "x <= setup.Size", "class": "Equivalent (scan bound)"},
+  {"project": "GoEngine.Sgf", "file": "src/GoEngine.Sgf/SgfGameMapper.cs", "mutator": "Block removal mutation", "original": "{ return (0, null); }", "replacement": "{}", "class": "Equivalent (early return)"}
 ]

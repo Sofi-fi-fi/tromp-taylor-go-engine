@@ -346,6 +346,7 @@ public class SgfGameMapperTests
     [InlineData("(;SZ[9]AB[aa][cc:dd]AW[ff:hf])", "aa cc dc cd dd", "ff gf hf", "B")]
     [InlineData("(;SZ[9]AW[ia:ic]AE[aa:hi]PL[W])", "", "ia ib ic", "W")]
     [InlineData("(;SZ[9]AB[ee]AE[ff:gg])", "ee", "", "B")]
+    [InlineData("(;AB[dd])", "dd", "", "B")] // Catches: stones lost when AB is the only root property.
     public void ToRecord_RootSetup_IsReadAsASetup(string text, string black, string white, string toMove)
     {
         GameRecord record = Map(text);
