@@ -57,8 +57,9 @@ public static class SgfGameMapper
     }
 
     /// <summary>
-    /// Writes the record as one sequence: a root node with <c>FF</c>, <c>GM</c>, <c>SZ</c>, <c>KM</c> and, for a handicap
-    /// game, <c>HA</c> and <c>AB</c>, then one node per move.
+    /// Writes the record as one sequence: a root node with <c>FF</c>, <c>GM</c>, <c>SZ</c>, <c>KM</c> and the start
+    /// position, then one node per move. A handicap is written as <c>HA</c> and <c>AB</c>; a setup as <c>AB</c> and
+    /// <c>AW</c>, compressed and only for a color with stones, and always <c>PL</c>.
     /// </summary>
     public static SgfGameTree ToTree(GameRecord record)
     {
@@ -76,6 +77,15 @@ public static class SgfGameMapper
             // AB in the fixed placement order, so a file written here lists the stones as GTP places them.
             root.Add(new SgfProperty("HA", record.Handicap.ToString(CultureInfo.InvariantCulture)));
             root.Add(new SgfProperty("AB", Handicap.FixedPoints(record.Rules.Size, record.Handicap).Select(FormatPoint)));
+        }
+
+        if (record.Setup is PositionSnapshot setup)
+        {
+            AddStones(root, "AB", setup, PointState.Black);
+            AddStones(root, "AW", setup, PointState.White);
+
+            // Always written, so the side to move does not depend on the reader's default.
+            root.Add(new SgfProperty("PL", setup.ToMove == Color.Black ? "B" : "W"));
         }
 
         var nodes = new List<SgfNode>(record.Moves.Count + 1) { new(root) };
@@ -273,6 +283,11 @@ public static class SgfGameMapper
             throw new SgfMappingException($"{identifier}[{value}] is not a point or a rectangle on a {size}x{size} board.");
         }
 
+        return Rectangle(first, last);
+    }
+
+    private static List<Point> Rectangle(Point first, Point last)
+    {
         var points = new List<Point>();
         for (int y = first.Y; y <= last.Y; y++)
         {
@@ -360,6 +375,64 @@ public static class SgfGameMapper
 
         point = new Point(value[0] - 'a', value[1] - 'a');
         return true;
+    }
+
+    private static void AddStones(List<SgfProperty> root, string identifier, PositionSnapshot setup, PointState color)
+    {
+        List<string> values = CompressPoints(setup, color);
+
+        // A property needs at least one value, so a color without stones has no property.
+        if (values.Count > 0)
+        {
+            root.Add(new SgfProperty(identifier, values));
+        }
+    }
+
+    // Greedy, row-major: from the first uncovered stone as far right as possible, then down while the whole row
+    // segment is stones. Linear in the board, always valid and one text per position, but not always the fewest
+    // rectangles. FF[4] forbids a point twice, so the fewest would be a minimum partition (polynomial, by bipartite
+    // matching; only a cover with overlaps is NP-hard): much more code to save a few bytes.
+    private static List<string> CompressPoints(PositionSnapshot setup, PointState color)
+    {
+        var values = new List<string>();
+        var covered = new HashSet<Point>();
+        for (int y = 0; y < setup.Size; y++)
+        {
+            for (int x = 0; x < setup.Size; x++)
+            {
+                if (!IsOpen(x, y))
+                {
+                    continue;
+                }
+
+                int right = x;
+                while (IsOpen(right + 1, y))
+                {
+                    right++;
+                }
+
+                int bottom = y;
+                while (Enumerable.Range(x, right - x + 1).All(column => IsOpen(column, bottom + 1)))
+                {
+                    bottom++;
+                }
+
+                var first = new Point(x, y);
+                var last = new Point(right, bottom);
+                covered.UnionWith(Rectangle(first, last));
+
+                // FF[4]: a 1x1 rectangle must be written as a point.
+                values.Add(first == last ? FormatPoint(first) : $"{FormatPoint(first)}:{FormatPoint(last)}");
+            }
+        }
+
+        return values;
+
+        bool IsOpen(int x, int y)
+        {
+            var point = new Point(x, y);
+            return setup.Contains(point) && setup[point] == color && !covered.Contains(point);
+        }
     }
 
     private static string FormatPoint(Point point)
