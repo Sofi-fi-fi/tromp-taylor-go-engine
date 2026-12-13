@@ -11,8 +11,7 @@ permissions:
 
 jobs:
   # One matrix job per target, so Core and Reference run in parallel on separate runners; fail-fast is off so a
-  # failing target does not cancel the others, whose results are still wanted. sgf is skipped by the script
-  # (with a warning) while GoEngine.Sgf has no code, so it needs no change here when the SGF module arrives.
+  # failing target does not cancel the others, whose results are still wanted.
   mutation:
     runs-on: ubuntu-latest
     # A fuse for a hung run, set well above the expected duration: a manual run may be long, and GitHub allows
@@ -59,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: mutation-report-${{ matrix.target }}
-          # HTML and JSON report of this target. A skipped target (sgf without code) has none, which is expected,
+          # HTML and JSON report of this target. A target that stops before Stryker runs has none, which is expected,
           # so it uploads nothing without a warning.
           path: artifacts/mutation/${{ matrix.target }}
           if-no-files-found: ignore

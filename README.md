@@ -10,7 +10,7 @@ Go game engine in C# implementing Tromp-Taylor rules: positional superko, area s
 
 ## Build and test
 
-Prerequisite: the .NET SDK pinned in [global.json](global.json) (10.0.100 or a later feature band). The scripts are bash (Git Bash on Windows).
+Prerequisite: a .NET SDK, version 10.0.100 or later. [global.json](global.json) sets only this minimum and selects the newest installed stable SDK, a later major version included; CI checks that it runs on 10.0.x. The scripts are bash (Git Bash on Windows).
 
 ```bash
 dotnet build -c Release
@@ -33,6 +33,8 @@ FsCheck properties (`[SeededProperty]`) run with a fixed seed, so CI and Stryker
 
 - `FSCHECK_MAX_TEST=1000`: number of cases per property (default 100).
 - `FSCHECK_SEED=123,457`: another seed, in FsCheck's Replay format `seed,gamma[,size]` with an odd gamma.
+
+The Sgf and Gtp test projects use `[FixedSeedProperty]` instead, which has the same default seed and reads `FSCHECK_MAX_TEST` but not `FSCHECK_SEED`.
 
 A malformed value fails the run instead of falling back to the default. A failure found with another seed is pinned as a regression test (the failing input as an ordinary test), so the fixed-seed suite keeps checking it.
 

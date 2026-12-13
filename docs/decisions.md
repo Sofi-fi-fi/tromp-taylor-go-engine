@@ -1,9 +1,9 @@
 # Design decisions
 
 Decisions made while implementing the move engine. Each one refines a section of the approved
-design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)), which stays
-unchanged. Where they differ, the design document states what is required and this file states how it is
-implemented.
+design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)). That document
+changes only in named sections: §1 "Scope extension", the genmove row of §3 and the ids in §5. Where they differ,
+the design document states what is required and this file states how it is implemented.
 
 ## Contents
 
@@ -1406,6 +1406,8 @@ only its caller can decide, is left to the caller and listed here.
 | | | The engine's position: it should be the record's start position, as `CreateEngine` gives it | No test |
 | `SgfGameMapper.ToTree` | The record is not null; its constructor has checked the rest | Keeping `AllowSuicide` and passing it to `ToRecord` | `SgfGameMapperTests.ToRecordOfToTree_AllowSuicide_IsLostUnlessPassedAgain` |
 | `ScoreResult` | No count is negative; the absolute komi is at most 361 | Whether the three counts add up to the points of a board | `ScoreResultTests.Constructor_CountsThatFitNoBoard_AreAccepted` |
+| `MonteCarloMovePicker.Choose` | No null argument; the color is defined; the rules have the game's board size | Whether the rules have the game's suicide rule | No test |
+| | | The komi that playouts are judged by; the komi of the rules is not used | `MonteCarloMovePickerTests.Playouts_AreJudgedByTheKomiArgumentNotTheRuleSetKomi` |
 
 **Why.**
 - **`Load`:** a position does not hold its history, so the counters cannot be verified in general, and a check for
@@ -1417,6 +1419,8 @@ only its caller can decide, is left to the caller and listed here.
 - **`ToTree`:** SGF has no property for the suicide rule (§10.6).
 - **`ScoreResult`:** it does not know the board size. `AreaScorer` counts every point once, and tests check the sum on
   every score an engine gives.
+- **`Choose`:** `IGoEngine` does not expose its rules, so only the board size can be compared. Another suicide rule
+  affects only the playouts, because legality is tested on the game itself. Komi is an argument (§17.6).
 
 ## 17. Monte Carlo move choice
 

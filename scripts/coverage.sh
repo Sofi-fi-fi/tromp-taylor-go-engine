@@ -36,7 +36,7 @@ done
 # Coverlet scores a module with 0 coverable lines as 100%, so a vacuous 0/0 would pass the gate silently,
 # e.g. after an Include typo or a renamed assembly. For each gated test project (one with a <Threshold>),
 # 0 coverable lines, or no report at all, fails unless its src project has 0 code lines as counted by
-# scripts/loc.sh. That keeps GoEngine.Sgf a warning while it is empty and makes it fail as soon as it has code.
+# scripts/loc.sh, which is only a warning. Both gated modules have code today.
 loc=$(bash scripts/loc.sh)
 for csproj in tests/*/*.csproj; do
   grep -q '<Threshold>' "$csproj" || continue
