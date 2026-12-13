@@ -579,6 +579,35 @@ public abstract class MoveContractTests : EngineContractTests
             ".*X*.");
     }
 
+    // Rule 7 and comment 3.
+    [Fact]
+    public void StoneTouchingOneChainThreeTimes_RemovesOneLiberty()
+    {
+        IGoEngine engine = Load(
+            "OOO..",
+            "O.O..",
+            ".....",
+            ".....",
+            ".....");
+
+        Assert.Equal(MoveResult.Success(0), engine.Play(new Point(1, 1)));
+
+        AssertMarked(
+            engine.GetLiberties(new Point(0, 0)),
+            "OOO*.",
+            "OXO*.",
+            "*.*..",
+            ".....",
+            ".....");
+        AssertMarked(
+            engine.GetLiberties(new Point(1, 1)),
+            "OOO..",
+            "OXO..",
+            ".*...",
+            ".....",
+            ".....");
+    }
+
     // Rule 3.
     [Fact]
     public void MoveJoiningChainsOnAllFourSides_MergesThemIntoOneChain()
