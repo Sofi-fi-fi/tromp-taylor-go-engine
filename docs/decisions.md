@@ -222,6 +222,23 @@ mistake in the reduction would silently skip colorings, so the reduction would n
 check one orientation of each shape only, and a wrong direction in the neighbour code shows in some orientations and
 not in others.
 
+### 7.4 A heap limit for mutation runs
+
+**Decision.** `scripts/mutation.sh` sets `DOTNET_GCHeapHardLimit=0x80000000`, which limits the managed heap of every
+.NET process it starts to 2 GB. .NET reads the value as hexadecimal. [§6 mutation targets]
+
+**Why.** Some mutants allocate without end. Measured in local Core runs with 4 parallel runners, sampled every 5 s:
+
+| Heap limit | Largest test host | Lowest free memory |
+| :---- | :---- | :---- |
+| none | 11,452 MB | 21 MB |
+| 2 GB | 2,008 MB | 598 MB |
+
+Both runs passed the gate. Without the limit one host at a time held almost all the memory, so fewer parallel runners
+were not tried. With the limit such a mutant fails its tests with
+`OutOfMemoryException` instead of exhausting the machine; this was checked on `!=` → `==` in
+`ChainTracker.RemoveChain`. Which mutants cause the memory peaks of a full run was not established.
+
 ## 8. Positional superko
 
 **Refines:** design.md §3 "Rule decisions" (Hashing: Zobrist, 64 bits; Ko: positional superko; Pass; Move
@@ -1520,3 +1537,13 @@ shared, so the times are rough; 500 playouts were measured twice.
 | 1000 | 0.24 s | 0.83 s | 2.53 s |
 
 The first 19×19 move of a session took 2.1 s, and one later sample took 2.4 s.
+
+### 17.10 A strength test against the random player
+
+**Decision.** `MonteCarloStrengthTests` plays full 5×5 games with komi 0.5 between the picker with 200 playouts and the
+same picker with 0 playouts, which is the random player (§17.3). Monte Carlo plays 50 games with fixed seeds as each
+color and must win at least 40 of them. Category `Heavy`.
+
+**Why.** Measured: 50 wins of 50 with each color, while a player no better than random would win about 25. The test
+therefore catches play at the random level, not a small loss of strength. Its 100 games take about 8 s, too slow to
+rerun for every mutant.
