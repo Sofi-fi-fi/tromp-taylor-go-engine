@@ -23,6 +23,7 @@ implemented.
 14. [GTP adapter](#14-gtp-adapter)
 15. [Performance tests](#15-performance-tests)
 16. [Entry points](#16-entry-points)
+17. [Monte Carlo move choice](#17-monte-carlo-move-choice)
 
 ## 1. Move journal and place-and-rollback
 
@@ -1104,7 +1105,10 @@ from the top (§13.2).
 
 **Decision.** Candidates are the empty points except the mover's own eyes (every on-board neighbour is the
 mover's stone), shuffled by a `Random` with a seed (constructor parameter, default 20261127) and tried
-through `Play`; if none is accepted the engine passes. [§3 Move selection (genmove)]
+through `Play`; if none is accepted the engine passes. With playouts, the move is chosen among the accepted
+candidates by Monte Carlo (§17). [§1 Scope extension; §3 Move selection (genmove)]
+
+**Changed.** The first accepted candidate used to be the move; it still is with 0 playouts.
 
 **Why.** A rejected `Play` changes nothing, so trying candidates in random order picks a random legal move
 without repeating the rules in the adapter. The seed makes a session replay identically.
@@ -1413,3 +1417,94 @@ only its caller can decide, is left to the caller and listed here.
 - **`ToTree`:** SGF has no property for the suicide rule (§10.6).
 - **`ScoreResult`:** it does not know the board size. `AreaScorer` counts every point once, and tests check the sum on
   every score an engine gives.
+
+## 17. Monte Carlo move choice
+
+**Refines:** design.md §1 "Project scope" (Scope extension), §3 "Rule decisions" (Move selection (genmove)) and
+§4 "Architecture" (Key principles: Full determinism and isolation).
+
+### 17.1 Flat Monte Carlo, not a search tree
+
+**Decision.** `MonteCarloMovePicker` scores every legal candidate by random games (playouts) from the position after
+it and returns the one with the best share of wins; a draw counts as half a win. There is no search tree (UCT). [§1
+Scope extension; §3 Move selection (genmove)]
+
+**Why.** One level of evaluation is enough for the scope of this project, and it leaves no tree to keep consistent with
+undo. The cost is strength: on an empty 19×19 board 500 playouts are one or two per candidate, so the choice there is
+close to random. UCT would be the next step.
+
+### 17.2 Candidates live in Core
+
+**Decision.** `MoveCandidates` in Core lists the empty points that are not the mover's own eyes, in row-major order.
+Both the choice and the playouts use it; the GTP adapter has no copy. [§3 Move selection (genmove)]
+
+**Why.** One rule for both. Without the own-eye filter a random player fills its eyes until its groups die, so playouts
+would not end sensibly.
+
+### 17.3 One code path for 0 playouts
+
+**Decision.** `Choose` shuffles the candidates once and tests all of them with `Play` and `Undo` on the real game. With
+0 playouts it then returns the first legal one, instead of stopping at it.
+
+**Why.** The answer and the random numbers used are the same as in the old choice, and a test compares both with a copy
+of the old algorithm. The extra `Play` calls cost less than a second path to test.
+
+### 17.4 Playouts are spread evenly
+
+**Decision.** Playouts go round the legal candidates in shuffled order, so their counts differ by at most one. With
+fewer playouts than candidates only the first ones are evaluated, and the others are never chosen. On a tie the earlier
+candidate wins.
+
+**Why.** The shuffle makes the evaluated candidates a uniform random sample, so no part of the board is preferred.
+
+### 17.5 Superko is approximate in playouts
+
+**Decision.** A playout runs on a game loaded from the position after the candidate, so its superko history starts with
+that position. [§3 Ko]
+
+**Why.** A playout may repeat a position of the real game, which only blurs the estimate. The returned move is always
+legal, because the candidate itself was tested on the real game with its whole history.
+
+### 17.6 Komi is an argument
+
+**Decision.** `Choose` takes komi separately from the `RuleSet` and judges playouts by it.
+
+**Why.** The komi of a GTP session lives in the adapter (§14.12). With the rule set's komi the engine would play for a
+result other than the one `final_score` reports.
+
+### 17.7 A playout has a move limit
+
+**Decision.** A playout ends after two passes or after 3 · size² moves, passes included, and is then scored as it
+stands.
+
+**Why.** Superko makes every game finite but not short: a long cycle of captures could go on for very many moves.
+
+### 17.8 Determinism
+
+**Decision.** The shuffle and the playouts draw from the session's one `Random` (§14.18). [§4 Full determinism and
+isolation]
+
+**Why.** The same seed and the same calls give the same answers. Time is never read, so the number of playouts is fixed
+instead of a time limit.
+
+### 17.9 Number of playouts
+
+**Decision.** The `GtpEngine` constructor defaults to 0 playouts; `Program.cs` passes `GtpEngine.DefaultPlayouts`, which
+is 500.
+
+**Why.**
+- **0 in the constructor:** tests and fuzz sessions that do not ask for Monte Carlo stay fast and keep their exact
+  expected answers.
+- **500 in the program:** more than the 361 points of 19×19, so every candidate gets at least one playout, within about
+  2 s per move.
+
+Measured for `genmove b` on an empty board with the Release program, median of 5 after one warm-up move. The machine was
+shared, so the times are rough; 500 playouts were measured twice.
+
+| Playouts | 9×9 | 13×13 | 19×19 |
+| :---- | :---- | :---- | :---- |
+| 200 | 0.15 s | 0.18 s | 0.61 s |
+| 500 | 0.10 s, 0.12 s | 0.35 s, 0.39 s | 1.47 s, 1.39 s |
+| 1000 | 0.24 s | 0.83 s | 2.53 s |
+
+The first 19×19 move of a session took 2.1 s, and one later sample took 2.4 s.

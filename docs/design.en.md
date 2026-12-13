@@ -45,6 +45,10 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 - The instructor asked for dead stone marking to use the result of Benson's algorithm.
 - Marking refuses unconditionally alive chains: such a chain cannot be dead.
 - Benson's algorithm assumes suicide is forbidden. So when the rules allow suicide, a non-empty marking is refused.
+- SGF setup positions: a game may start from stones set in the root node (`AB`, `AW`, `AE`) with a given side to move (`PL`). Such a game is also written back to SGF.
+- Compressed SGF point lists (`AB[aa:cc]`) are read and written for setup stones.
+- Monte Carlo move choice for genmove. This refines the "Move selection (genmove)" row of section 3: the candidates and the pass rule stay, but among the legal candidates the move with the best share of wins in random games (playouts) is chosen. This is flat Monte Carlo, without a search tree. With 0 playouts the choice is random, as before.
+- The determinism of section 4 is kept: playouts use the same random generator with a fixed seed as genmove.
 
 ### Out of scope
 
