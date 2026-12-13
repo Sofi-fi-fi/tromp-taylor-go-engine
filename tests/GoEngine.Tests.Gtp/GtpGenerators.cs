@@ -12,7 +12,7 @@ internal static class GtpGenerators
         "genmove w", "undo", "final_score", "showboard", "quit",
     ];
 
-    // Commands that act on a finished or empty position, each with valid and invalid arguments.
+    // Handicap and dead-stone commands, each with valid and invalid arguments.
     private static readonly (string Name, string[] Args)[] ScoringCommands =
     [
         ("fixed_handicap", ["2", "5", "9", "1", "10", "x"]),
