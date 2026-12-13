@@ -180,6 +180,45 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
   load entries would only hold memory for the whole game.
 - **Visibility:** a public factory must not hand out an engine that breaks the `IGoEngine` contract.
 
+### 7.1 4×4 colorings: a sample in the fast suite, the full range on request
+
+**Decision.** On one loaded coloring Core and the Reference must both load it or both refuse it, give the same
+score, and agree on every play and pass of both colors (result, snapshot, chains, liberties).
+- **Fast suite:** 100 random codes out of the 3¹⁶, with the suite's seed, each with suicide forbidden and allowed.
+  A coloring both engines refuse counts as a case; a guard test checks that the sample holds enough legal
+  colorings, captures and suicides.
+- **Category `Exhaustive`:** by default 20 000 codes spread evenly over the range; `EXHAUSTIVE_4X4_LIMIT=n` sets
+  another number, and only `EXHAUSTIVE_4X4_LIMIT=all` runs every code. The full run also checks the number of legal
+  colorings, 24 318 165. A malformed value fails the test.
+- **The full range has never been run.** It would take about 10 h 40 min on 20 threads, extrapolated from a sample.
+
+[§6 Exhaustive testing on small boards; §7 Test oracle]
+
+**Why.** Design §6 asks for a full enumeration on demand, isolated from the everyday cycle. With the full range as the
+default, running the category would start a ten-hour job by accident. Codes spread evenly, because the first ones
+are mostly empty boards. The count 24 318 165 comes from the instructor's feedback, not from this code, so it would
+also catch an error in the enumeration.
+
+### 7.2 Long games on large boards
+
+**Decision.** The differential property on random games (Core against the Reference after every action) runs in the
+fast suite on boards up to 7×7, and in category `Heavy` on boards from 2×2 to 19×19: 100 games of up to 1083 actions,
+half of them drawn with a random position to load, about 2 min 27 s. [§6 Techniques by component; §7 Test oracle]
+
+**Why.** Small boards fill up quickly and give many captures and superko rejections per second, but they cannot show
+an error that needs a long history or a large board. The Reference compares whole positions, so on 19×19 it is too
+slow for every run and for mutation testing.
+
+### 7.3 No symmetry reduction
+
+**Decision.** The 4×4 enumeration does not skip colorings that are symmetric to one already checked. [§6 Exhaustive
+testing on small boards]
+
+**Why.** Reducing by the board symmetries and the color swap would save roughly a factor of ten (an estimate), but a
+mistake in the reduction would silently skip colorings, so the reduction would need tests of its own. It would also
+check one orientation of each shape only, and a wrong direction in the neighbour code shows in some orientations and
+not in others.
+
 ## 8. Positional superko
 
 **Refines:** design.md §3 "Rule decisions" (Hashing: Zobrist, 64 bits; Ko: positional superko; Pass; Move
@@ -347,9 +386,10 @@ testing; the Core run stays in it.
 
 **Refines:** design.md §1 "Project scope" (MVP: SGF parser and serializer; Out of scope: rectangular boards),
 §2 "Domain", §3 "Rule decisions" (Game format: SGF `FF[4]`, square boards only), §4 "Architecture"
-(Solution structure: GoEngine.Sgf), §5 "Invariants and properties" and §6 "Testing strategy" (Bug-lab rows
-5 and 20; coverage target). SGF1–SGF4 below are the four SGF rows of the §5 table, in order: round-trip,
-only `SgfParseException` on any input, escaping and nesting, replay equals manual play.
+(Solution structure: GoEngine.Sgf), §5 "Invariants and properties", §6 "Testing strategy" (Bug-lab rows
+5 and 20; coverage target) and §7 "Test oracle" (Corpus of real games). SGF1–SGF4 below are the four SGF rows
+of the §5 table, in order: round-trip, only `SgfParseException` on any input, escaping and nesting, replay
+equals manual play.
 
 The lexer, parser, writer and game mapping were built in parallel with the move engine and merged without an
 entry here; this section records their decisions as the code implements them.
@@ -393,7 +433,9 @@ entry here; this section records their decisions as the code implements them.
 - FF[4] describes whitespace as "space, tab, carriage return, line feed, vertical tab and so on":
   `char.IsWhiteSpace` covers that list without enumerating it.
 - Unescaped values are what every consumer wants (B/W points, SZ, KM). Splitting compose values needs the
-  property type; no supported property is a compose, so splitting is left to the code that will need it.
+  property type, so it is left to the mapper, which splits only point lists (§10.17).
+
+**Changed.** The last reason used to say that no supported property is a compose; compressed point lists are.
 
 ### 10.3 No recursion on nesting depth
 
@@ -443,8 +485,8 @@ text in one `StringBuilder`. [§5 SGF1, SGF3; §6 Bug-lab rows 5 and 20]
   `ArgumentOutOfRangeException` (size or komi out of range) is wrapped in `SgfMappingException`. [§1; §3]
 - **Komi:** parsed with the invariant culture (leading sign, decimal point); written without trailing zeros,
   and zero as `0`. [§3]
-- **Unsupported content:** `AB`, `AW`, `AE`, `HA` and `PL` on the main line are an error (setup and handicap
-  are not supported yet); other properties are ignored; only the first variation is read. [§1; §3]
+- **Setup and other content:** `AB`, `AW`, `AE`, `HA` and `PL` are read from the root (§10.8 to §10.17); later on the
+  main line they are an error. Other properties are ignored; only the first variation is read. [§1; §3]
 - **Suicide rule:** SGF has no property for `AllowSuicide`, so `ToRecord` takes it as an argument and
   `ToTree` does not write it. [§3; §5 SGF1]
 - **GameRecord:** rejects undefined colors and off-board points. `Replay` checks only the board size, plays
@@ -462,48 +504,203 @@ text in one `StringBuilder`. [§5 SGF1, SGF3; §6 Bug-lab rows 5 and 20]
   the `RuleSet` exception keeps `SgfMappingException` the one exception for content that cannot be mapped.
 - **Komi:** a decimal-comma locale must not change the value; a `decimal` keeps its scale (`7.50`), so the
   writer drops trailing zeros, and `0` avoids a negative zero printing as `-0`.
-- **Unsupported content:** setup and handicap change the position without moves, which `GameRecord` cannot
-  hold; ignoring them would replay a different game. Comments and other properties do not change the game.
+- **Setup and other content:** setup changes the position without a move, so ignoring it where it is not supported
+  would replay a different game. Comments and other properties do not change the game.
 - **Suicide rule:** writing a made-up property would produce files other programs misread.
 - **GameRecord:** a record that cannot be written (undefined color, no coordinate) must not exist. The
   engine judges the moves (occupied points, superko), so `Replay` leaves legality to it and reports where
   the game stops being legal.
 
-### 10.7 The one uncovered branch
+**Changed.** Setup properties used to be an error everywhere; they are now read from the root.
 
-**Decision.** GoEngine.Sgf has one uncovered branch: the compiler-generated null check in
-`SgfGameMapper.ReadPoint`'s `value is "" or "tt"`. The code is not rewritten to cover it. [§6 coverage
-target]
+### 10.7 The uncovered branches
 
-**Why.** `SgfProperty` rejects null values, so the branch cannot be reached. Rewriting the pattern only to
-move the number would make the code less direct for no change in behaviour; coverage is 100% of lines and
-99.6% of branches without it.
+**Decision.** GoEngine.Sgf has three uncovered branches, all generated by the compiler in `SgfGameMapper`. The code
+is not rewritten to cover them. [§6 coverage target]
+- `ReadPoint`, `value is "" or "tt"`: the null check of the pattern.
+- `ReadStart`, the `switch` on the value of `PL`: the case for null.
+- `ReadSetupList`, the lambda in `Where`: the reuse of a delegate the compiler caches.
+
+**Why.** `SgfProperty` rejects null values, so the first two cannot be reached; the lambda's line runs once per call,
+so its cached delegate is never reused. Rewriting the code only to move the number would make it less direct for no
+change in behaviour; coverage is 100% of lines and 99.2% of branches without it.
+
+**Changed.** There was one such branch (99.6%) before setup was read; `PL` and the point lists added the other two.
 
 ### 10.8 Handicap games
 
-**Decision.** This adds to §10.6 and replaces only its "Unsupported content" rule for `HA` and `AB`.
-`GameRecord` holds a handicap count (`0` = none; otherwise one `Handicap.FixedPoints` accepts for the size,
-else `ArgumentOutOfRangeException`), compared by `Equals`. `ToRecord` accepts `HA[n]` only together with
-`AB` in the root, and only when the `AB` points, as a set, are exactly `Handicap.FixedPoints(size, n)`.
-Everything else stays a mapping error: `AB` without `HA`, `HA` without `AB`, other `AB` points, `HA` the
-fixed placement does not accept (wrapped as for `RuleSet`), `HA`/`AB` outside the root, `AW`, `AE` and `PL`
-anywhere, a compressed point list such as `AB[dp:pd]`, and setup with a move in one node. `ToTree` writes
-`HA[n]` and the `AB` points in placement order after `KM`. `GameRecord.CreateEngine(factory)` returns a new
-game, or the handicap position loaded through `IGoEngineFactory.Load`; `Replay` is unchanged. Round trip
-(SGF1) and replay (SGF4) cover handicap games. [§1 Nice to have; §3 Handicap; §5 SGF1, SGF4]
+**Decision.** `GameRecord` holds a handicap count (`0` = none; otherwise one `Handicap.FixedPoints` accepts for the
+size, else `ArgumentOutOfRangeException`), compared by `Equals`. `ToRecord` reads `HA[n]` with `AB` in the root as a
+handicap when the `AB` points, as a set, are exactly `Handicap.FixedPoints(size, n)` and the root has no `AW`, `AE` or
+`PL`; any other placement is a setup (§10.13). `ToTree` writes `HA[n]` and the `AB` points in placement order after
+`KM`, never compressed. `GameRecord.CreateEngine(factory)` returns a new game, or the start position loaded through
+`IGoEngineFactory.Load`; `Replay` plays on the engine it is given. Round trip (SGF1) and replay (SGF4) cover handicap
+games. [§1 Nice to have; §3 Handicap; §5 SGF1, SGF4]
 
 **Why.**
-- **Count, not position:** a handicap game is fully described by its rules and stone count, so
-  `GameRecord` stays a record of moves; free placement would need a position, which it cannot hold.
+- **A count for the fixed placement:** a fixed handicap is fully described by the rules and the stone count, and it is
+  the same placement `fixed_handicap` makes in GTP (§14.23). Free placement needs a position, which is a setup.
 - **As a set:** FF[4] does not order point lists; other programs write handicap stones in other orders.
-- **Compressed lists:** fixed handicap points are never a rectangle, so `[aa:cc]` support would only add
-  code for files this mapper rejects anyway.
 - **Setup with a move:** FF[4] forbids mixing setup and move properties in one node; reading one of them
-  first would be a guess.
+  first would be a guess, so it is an error.
 - **Orientation:** SGF rows count from the top, so the 19×19 two-stone handicap D4 Q16 is `AB[dp][pd]`; a
   test checks this text, because `AB[dd][pp]`, the other diagonal, is just as plausible a mistake.
 - **Loaded, not played:** loading makes the handicap position the first superko entry and the bottom of
   `Undo` (§13).
+
+**Changed.** Free placement, `AB` without `HA`, `AW`, `AE`, `PL` and compressed lists used to be errors, because a
+record could hold a count but no position. It can now hold a setup (§10.9).
+
+### 10.9 A setup is the record's start position
+
+**Decision.** A `GameRecord` has one start position: an empty board, a fixed `Handicap` or a `Setup`
+(`PositionSnapshot`), never a handicap and a setup together. The setup has the rules' size, no passes and no removed
+stones. An empty board with Black to move is stored as `Setup == null`. A setup that equals a fixed handicap position
+stays a setup: it is written with `PL` and without `HA`, is read back as a setup, and is not equal to the handicap
+record with the same stones. [§3 Game format; §5 SGF1]
+
+**Why.** One start position leaves no question of which applies first. Passes and removed stones belong to moves
+before the start, which SGF does not hold. The empty board needs one representation, because the round trip
+compares records. The handicap is different: `HA` is information the file states, and a setup given by the caller
+does not state it, so turning one into the other would add something nobody said.
+
+### 10.10 The liberty rule stays in Core
+
+**Decision.** The `GameRecord` constructor checks that every chain of the setup has a liberty by loading the setup
+through `GoGameFactory.Load`; the mapper turns that `ArgumentException` into `SgfMappingException`. [§3 Game format;
+§4 Architecture]
+
+**Why.** The rule then has one implementation (§3, §12.5). A record whose start position no engine would load must
+not exist.
+
+### 10.11 The setup is loaded, not played
+
+**Decision.** `CreateEngine` loads the setup, so it is the first superko entry and `Undo` stops there. [§3 Game format;
+§5 SGF4]
+
+**Why.** The same as for a handicap (§10.8): the stones are not moves, and the game cannot go back past its start.
+
+### 10.12 Setup only in the root
+
+**Decision.** `AB`, `AW`, `AE`, `PL` and `HA` after the root are a mapping error. [§3 Game format]
+
+**Why.** A record is one start position plus moves. A position changed in the middle of a game is not the result of a
+move, so it has no place in the superko history.
+
+### 10.13 Handicap or setup
+
+**Decision.** The root is read as a `Handicap` only for `HA` with `AB` on exactly the fixed points and no `AW`, `AE` or
+`PL`. Any other root setup is a `Setup`: free placement, `HA[1]`, `HA` on a size without a fixed placement, and the
+fixed points together with `PL`, even `PL[W]`. [§3 Handicap; Game format]
+
+**Why.** A `Handicap` is written back as `HA` and `AB` alone, so only a root that says exactly that is read as one.
+
+### 10.14 HA must count the AB stones
+
+**Decision.** `HA` is one number and equals the number of stones `AB` sets: stones, not list values, so `AB[aa:bb]`
+counts four. Otherwise it is a mapping error. `HA` is checked but not stored for a setup. `HA[0]` without other setup
+is accepted as a game without handicap. [§3 Handicap; Game format]
+
+**Why.** FF[4] makes `HA` informational, but a number that contradicts the stones means a broken file, and choosing
+either would be a guess. The stones of a setup already say what the count would. `HA[0]` satisfies the same rule: zero
+stones, zero handicap.
+
+### 10.15 The side to move
+
+**Decision.** `PL` decides. Without it White moves first if the root has `HA` and Black otherwise. `PL` alone is a
+setup: `PL[W]` gives an empty board with White to move, and `PL[B]` the ordinary start (§10.9). Like the other setup
+properties it must not share a node with a move. [§3 Move colour; Game format]
+
+**Why.** White moves first in a handicap game. FF[4] counts `PL` among the setup properties; ignoring it when it stands
+alone would lose the side to move. It matters even though every SGF move names its color, because the snapshot and
+moves without a color use it.
+
+### 10.16 One value per point
+
+**Decision.** A point set twice in one node is a mapping error, within one property and across `AB`, `AW` and `AE`. `AE`
+changes nothing else: the board before the root is empty. [§3 Game format]
+
+**Why.** FF[4] requires the points to be unique. With two different values the result would depend on the order of the
+properties, which has no meaning in SGF.
+
+### 10.17 Reading compressed point lists
+
+**Decision.** `AB`, `AW` and `AE` accept the rectangle `[xy:zw]` from its upper-left to its lower-right corner, both on
+the board; reversed corners, a 1×1 rectangle and pass values are errors. `B` and `W` take a single point only. [§3 Game
+format; §5 SGF3]
+
+**Why.** These are the FF[4] rules for point lists; other programs write setup this way. The lexer turns `\:` into `:`
+(§10.2), so the mapper cannot tell them apart; that is harmless, because a valid point holds neither character.
+
+### 10.18 Writing a setup
+
+**Decision.** `AB` and `AW` are written only for a color with stones, `PL` always, `AE` and `HA` never. [§5 SGF1]
+
+**Why.** FF[4] needs at least one value per property. With `PL` always there, the side to move does not depend on the
+reader's default. On an empty start board there is nothing for `AE` to clear.
+
+### 10.19 Writing compressed lists: a greedy cover
+
+**Decision.** Stones of one color are grouped in reading order: from the first stone not yet covered as far right as
+possible, then down while the whole row segment is stones. The rectangles do not overlap; a single stone is written
+as a point. [§5 SGF1]
+
+**Why.** It is linear in the board, always valid, and gives one text per position, but not always the fewest
+rectangles. The fewest would be a minimum partition into rectangles, because FF[4] forbids a repeated point. That
+is solvable in polynomial time by bipartite matching (only a cover with overlaps is NP-hard), but it is much more
+code to save a few bytes. The round-trip property is joined by one that expands the written lists without the
+mapper, so a mistake shared by its reader and writer is seen.
+
+### 10.20 Fuzzing
+
+**Decision.** The fuzz property gives the parser, in four cases of five, a valid document (generated, or one of four
+tricky ones) with one to six characters inserted, deleted or replaced, and otherwise up to 30 random characters. The
+characters are drawn from a weighted SGF alphabet: mostly `()[];`, then a few identifier letters, whitespace, and
+characters that are valid only inside a value, rarely any UTF-16 code unit. Each parse must finish within 5 s. A
+text that parses must also survive write and parse, and each of its game trees must map and replay or give
+`SgfMappingException`. The fast suite runs 100 inputs; category `Heavy` runs 100 000 with fixed seeds, about 25 s. A
+test checks that the inputs reach parse errors, mapping errors and replays. [§5 SGF2; §6 GoEngine.Sgf techniques]
+
+**Why.** A lexer error ends the parse at the first bad character, so evenly drawn characters would rarely reach the
+parser's own errors. A parse takes well under a millisecond; 5 s leaves room for a loaded machine and still turns a
+hang into a failed test.
+
+### 10.21 Corpus of real games
+
+**Decision.** 40 games from Andries Brouwer's database, which its index page places in the public domain, on 9×9, 13×13,
+15×15, 17×17 and 19×19; `Corpus/SOURCE.md` gives the address of each file and the origin of each expected value. Each
+file is parsed and written back, its main line is compared with the expected game, and it is replayed on Core and the
+Reference, which are compared after every move and on the final `Score()`.
+- The size comes from the folder in the database, for every file.
+- The handicap (5 files) and the number of moves (8 files) come from Brouwer's index pages; where those give no
+  value, none is checked.
+- The first and the last move were read by hand from every file.
+
+[§6 GoEngine.Sgf techniques; §7 Corpus of real games]
+
+**Why.** Values taken from the mapper's own output would make it its own oracle. Games whose comments are third-party
+commentary are left out: the public-domain statement covers the games, not that text.
+
+### 10.22 Corpus: differences from design §7
+
+**Decision.**
+- **Handicap:** design §7 excludes games with `AB`, `AW` or `AE`. Two games with a fixed handicap, stored as `AB`, are
+  in the corpus.
+- **Illegal moves:** design §7 drops a game at the first move the Reference rejects. Here every move must be accepted by
+  both engines, otherwise the test fails.
+- **Computer games:** design §7 also has a group of computer games whose score is compared with `RE[]`. The corpus has
+  no such group, and `RE[]` is not compared.
+
+[§7 Corpus of real games]
+
+**Why.**
+- **Handicap:** these games check the handicap mapping on files this project did not write. The exclusion as such no
+  longer has a reason, since the mapper reads setup (§10.9). The corpus was not extended with other setup games
+  for lack of time.
+- **Illegal moves:** these games were really played, so a rejected move most likely means a bug here or a broken file;
+  dropping the game would hide it.
+- **Computer games:** the corpus games ended by resignation or were counted with dead stones taken into account, so
+  their `RE[]` cannot be compared with a score that leaves every stone on the board.
 
 ## 11. Benson's algorithm
 
