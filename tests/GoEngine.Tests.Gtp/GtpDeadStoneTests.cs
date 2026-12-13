@@ -121,6 +121,22 @@ public class GtpDeadStoneTests
         Assert.Equal($"= {WhiteWall}\n\n", session.Run("final_status_list alive"));
     }
 
+    // Catches: stones sorted by column first, which every chain of Walls hides because each is one column.
+    [Fact]
+    public void FinalStatusList_DeadBentChain_ListsStonesInReadingOrder()
+    {
+        GtpSession session = Bent();
+        session.Setup("tt-mark_dead c4");
+
+        Assert.Equal("= C5 D5 C4\n\n", session.Run("final_status_list dead"));
+    }
+
+    [Fact]
+    public void FinalStatusList_AliveBentChain_ListsStonesInReadingOrder()
+    {
+        Assert.Equal("= C5 D5 C4\nG3\n\n", Bent().Run("final_status_list alive"));
+    }
+
     [Fact]
     public void FinalStatusList_Seki_IsAlwaysEmpty()
     {
@@ -263,6 +279,19 @@ public class GtpDeadStoneTests
         Assert.Equal(Empty, session.Run("final_status_list dead"));
     }
 
+    // Catches: marks kept by the command itself, which the test above hides because its plays drop them.
+    [Theory]
+    [InlineData("clear_board")]
+    [InlineData("boardsize 9")]
+    public void Marks_NewGame_AreDroppedBeforeAnyMove(string line)
+    {
+        var session = new GtpSession();
+        session.Setup("play b b5", "play w g1", "tt-mark_dead b5", line);
+
+        Assert.Equal("= W+7.5\n\n", session.Run("final_score"));
+        Assert.Equal(Empty, session.Run("final_status_list dead"));
+    }
+
     [Fact]
     public void Marks_FixedHandicap_AreDropped()
     {
@@ -326,6 +355,14 @@ public class GtpDeadStoneTests
     {
         var session = new GtpSession();
         session.Setup("play b b9", "play b d9", "play b a8", "play b b8", "play b c8", "play b d8", "play w g3");
+        return session;
+    }
+
+    // 9x9: a bent Black chain C5 D5 C4 and a lone White stone G3.
+    private static GtpSession Bent()
+    {
+        var session = new GtpSession();
+        session.Setup("play b c5", "play w g3", "play b d5", "play b c4");
         return session;
     }
 

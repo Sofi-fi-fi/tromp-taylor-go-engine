@@ -21,13 +21,14 @@ public class SgfFuzzTests
     // loaded by parallel test runs or Stryker and still ends a hang in a test run instead of blocking it.
     private static readonly TimeSpan ParseTimeout = TimeSpan.FromSeconds(5);
 
-    // Escapes \] and \\, soft and plain line breaks, a compound value, nested variations,
-    // a pass in both forms and a fixed handicap: the documents a mutation should break in interesting ways.
+    // Escapes \] and \\, soft and plain line breaks, a compound value, nested variations, a pass in both
+    // forms, a fixed handicap and a setup with a compressed list: the documents a mutation should break in
+    // interesting ways.
     private static readonly string[] TrickyDocuments =
     [
         "(;FF[4]GM[1]SZ[9]KM[6.5]C[a \\] b \\\\ c\\\r\nd];B[ee];W[ce](;B[dc]C[x:y\\\nz];W[])(;B[tt];W[gg]))",
         "(;GM[1]SZ[9]HA[2]AB[cg][gc]C[line\rbreak\\\n\rsoft];W[ee](;B[cc](;W[dd])(;W[]))(;B[gg]))",
-        "(;FF[4]SZ[5]AB[aa:cc]AW[dd];B[ee])",
+        "(;FF[4]SZ[9]AB[aa:cc]AW[dd]PL[W];W[ee])",
         "(;GM[1]SZ[9];B[bb];W[ab];B[ba](;W[aa];B[];W[]))\n(;SZ[19]KM[-0.5];B[aa])",
     ];
 
@@ -159,7 +160,8 @@ public class SgfFuzzTests
             return Outcome.Unmapped;
         }
 
-        _ = record.Replay(new GoGameFactory().NewGame(record.Rules));
+        // From the record's start position, so a setup is replayed where its moves were played.
+        _ = record.Replay(record.CreateEngine(new GoGameFactory()));
         return Outcome.Replayed;
     }
 

@@ -250,16 +250,18 @@ public class SgfGameMapperTests
     [InlineData("(;KM[x])", "KM[x] is not a number.")]
     [InlineData("(;KM[1][2])", "KM must have exactly one value.")]
     [InlineData("(;SZ[1])", "Unsupported rules: ")]
-    [InlineData("(;SZ[19]HA[2])", "HA and AB must come together: only fixed handicap placement is supported.")]
+    [InlineData("(;SZ[19]HA[2])", "HA[2] is not the number of AB stones (0).")]
+    [InlineData("(;SZ[19]HA[3]AB[dd][pp])", "HA[3] is not the number of AB stones (2).")]
     [InlineData("(;SZ[19]HA[x]AB[dp][pd])", "HA[x] is not a number.")]
-    [InlineData("(;SZ[19]HA[1]AB[dp])", "Unsupported handicap: ")]
-    [InlineData("(;SZ[19]HA[2]AB[dp][tt])", "AB[tt] is not a point.")]
-    [InlineData("(;SZ[19]HA[2]AB[dd][pp])", "AB is not the fixed placement of HA[2]: free placement is not supported.")]
+    [InlineData("(;SZ[19]HA[2]AB[dp][tt])", "AB[tt] is not a point or a rectangle on a 19x19 board.")]
+    [InlineData("(;SZ[9]AW[aa:aa])", "AW[aa:aa] is not a point or a rectangle on a 9x9 board.")]
+    [InlineData("(;SZ[9]PL[X])", "PL[X] is not B or W.")]
+    [InlineData("(;SZ[9]AB[cc]AW[cc])", "[cc] is set more than once in one node.")]
     [InlineData("(;SZ[19]HA[2]AB[dp][pd]B[aa])", "A node holds both setup and a move.")]
     [InlineData("(;B[aa]W[bb])", "A node holds both B and W.")]
     [InlineData("(;;AB[aa])", "AB is allowed only in the root node.")]
+    [InlineData("(;;AW[aa])", "AW is allowed only in the root node.")]
     [InlineData("(;;SZ[9])", "SZ is allowed only in the root node.")]
-    [InlineData("(;AW[aa])", "AW (setup) is not supported.")]
     [InlineData("(;SZ[9];B[zz])", "[zz] is not a point on a 9x9 board.")]
     public void ToRecord_Error_MessageSaysWhatIsWrong(string text, string expected)
     {
@@ -310,26 +312,168 @@ public class SgfGameMapperTests
     }
 
     [Theory]
-    [InlineData("AB")]
-    [InlineData("AW")]
-    [InlineData("AE")]
-    [InlineData("HA")]
-    [InlineData("PL")]
-    public void ToRecord_SetupOrHandicapInRoot_Throws(string identifier)
+    [InlineData("AB", "B")]
+    [InlineData("AW", "W")]
+    public void ToRecord_OneStoneSetupInRoot_IsRead(string identifier, string color)
     {
-        // Free setup is not supported; HA and AB only together as a fixed handicap (HandicapGameTests).
-        AssertMappingError($"(;SZ[9]{identifier}[aa])");
+        GameRecord record = Map($"(;SZ[9]{identifier}[aa])");
+
+        Assert.Equal(color == "B" ? Position(9, black: "aa") : Position(9, white: "aa"), record.Setup);
     }
 
     [Theory]
-    [InlineData("AB")]
-    [InlineData("AW")]
-    [InlineData("AE")]
-    [InlineData("HA")]
-    [InlineData("PL")]
-    public void ToRecord_SetupOrHandicapLaterInMainLine_Throws(string identifier)
+    [InlineData("AB[aa]", "AB")]
+    [InlineData("AW[aa]", "AW")]
+    [InlineData("AE[aa]", "AE")]
+    [InlineData("PL[W]", "PL")]
+    [InlineData("HA[2]", "HA")]
+    public void ToRecord_SetupOrHandicapLaterInMainLine_Throws(string property, string identifier)
     {
-        AssertMappingError($"(;SZ[9];B[cc](;W[dd];{identifier}[aa])(;W[ee]))");
+        // A record is one start position plus moves: a position changed mid-game has no superko history.
+        Assert.Equal(
+            $"{identifier} is allowed only in the root node.",
+            AssertMappingError($"(;SZ[9];B[cc](;W[dd];{property})(;W[ee]))").Message);
+        Assert.Equal($"{identifier} is allowed only in the root node.", AssertMappingError($"(;SZ[9];{property})").Message);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AB[cc][gg])", "cc gg", "", "B")]
+    [InlineData("(;SZ[13]AW[cc][kk])", "", "cc kk", "B")]
+    [InlineData("(;SZ[9]AB[aa:bc]AW[dd]PL[B])", "aa ba ab bb ac bc", "dd", "B")]
+    [InlineData("(;SZ[13]AW[aa:bc]AB[dd]PL[W])", "dd", "aa ba ab bb ac bc", "W")]
+    [InlineData("(;SZ[9]AB[aa][cc:dd]AW[ff:hf])", "aa cc dc cd dd", "ff gf hf", "B")]
+    [InlineData("(;SZ[9]AW[ia:ic]AE[aa:hi]PL[W])", "", "ia ib ic", "W")]
+    [InlineData("(;SZ[9]AB[ee]AE[ff:gg])", "ee", "", "B")]
+    public void ToRecord_RootSetup_IsReadAsASetup(string text, string black, string white, string toMove)
+    {
+        GameRecord record = Map(text);
+
+        Assert.Equal(Position(record.Rules.Size, black, white, toMove == "W" ? Color.White : Color.Black), record.Setup);
+        Assert.Equal(0, record.Handicap);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AE[aa])")]
+    [InlineData("(;SZ[9]AE[aa:ii])")]
+    [InlineData("(;SZ[9]AE[ee]PL[B])")]
+    public void ToRecord_AeOnTheEmptyBoardWithBlackToMove_IsNoSetup(string text)
+    {
+        // AE on an empty point changes nothing, and an empty board with Black to move is a new game.
+        GameRecord record = Map(text);
+
+        Assert.Null(record.Setup);
+        Assert.Equal(Map("(;SZ[9])"), record);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AE[ee]PL[W])")]
+    [InlineData("(;SZ[9]PL[W])")]
+    public void ToRecord_EmptyBoardWithWhiteToMove_IsASetup(string text)
+    {
+        Assert.Equal(Position(9, toMove: Color.White), Map(text).Setup);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]PL[X])", "PL[X] is not B or W.")]
+    [InlineData("(;SZ[9]PL[b])", "PL[b] is not B or W.")]
+    [InlineData("(;SZ[9]PL[])", "PL[] is not B or W.")]
+    [InlineData("(;SZ[9]AB[cc]PL[white])", "PL[white] is not B or W.")]
+    [InlineData("(;SZ[9]PL[B][W])", "PL must have exactly one value.")]
+    public void ToRecord_PlayerNotBOrW_Throws(string text, string expected)
+    {
+        Assert.Equal(expected, AssertMappingError(text).Message);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AB[cc][cc])", "cc")]
+    [InlineData("(;SZ[9]AW[ee][ee])", "ee")]
+    [InlineData("(;SZ[9]AB[cc]AW[cc])", "cc")]
+    [InlineData("(;SZ[9]AW[aa]AB[aa])", "aa")]
+    [InlineData("(;SZ[9]AB[ee]AE[ee])", "ee")]
+    [InlineData("(;SZ[9]AE[ii]AW[ii])", "ii")]
+    [InlineData("(;SZ[9]AB[aa:bb][bb:cc])", "bb")]
+    [InlineData("(;SZ[9]AB[aa:cc]AW[bb])", "bb")]
+    [InlineData("(;SZ[9]AW[gg]AB[ff:hh])", "gg")]
+    [InlineData("(;SZ[9]AE[aa:ii]AB[ei])", "ei")]
+    public void ToRecord_PointListedTwiceInOneNode_Throws(string text, string point)
+    {
+        // FF[4]: a point must not be set more than once in one node, inside one property or across AB, AW and AE.
+        Assert.Contains($"[{point}]", AssertMappingError(text).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AB[aa]AW[ba][ab])")]
+    [InlineData("(;SZ[9]AW[da:ea]AB[ca][fa][db:eb])")]
+    [InlineData("(;SZ[9]AB[ee]AW[de][fe][ed][ef])")]
+    public void ToRecord_SetupChainWithoutLiberty_WrapsTheConstructorsException(string text)
+    {
+        SgfMappingException error = AssertMappingError(text);
+
+        Assert.Equal("setup", Assert.IsType<ArgumentException>(error.InnerException).ParamName);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AB[aa]B[cc])")]
+    [InlineData("(;SZ[9]AW[aa:bb]W[cc])")]
+    [InlineData("(;SZ[9]AE[aa]B[cc])")]
+    [InlineData("(;SZ[9]PL[W]W[cc])")]
+    public void ToRecord_SetupAndMoveInOneRootNode_Throws(string text)
+    {
+        // FF[4]: setup and move properties must not be mixed in one node.
+        Assert.Equal("A node holds both setup and a move.", AssertMappingError(text).Message);
+    }
+
+    [Theory]
+    [InlineData("AB", "aa:aa")]
+    [InlineData("AW", "ee:ee")]
+    [InlineData("AE", "ii:ii")]
+    [InlineData("AB", "cc:aa")]
+    [InlineData("AW", "ca:ac")]
+    [InlineData("AE", "ac:ca")]
+    [InlineData("AB", "aa:ja")]
+    [InlineData("AW", "ia:aj")]
+    [InlineData("AE", "ja:jb")]
+    [InlineData("AB", "aa:")]
+    [InlineData("AW", ":aa")]
+    [InlineData("AE", "aa:bb:cc")]
+    [InlineData("AB", "aa:b")]
+    [InlineData("AW", "aa:tt")]
+    [InlineData("AE", "aA:bb")]
+    public void ToRecord_IllegalCompressedList_ThrowsWithTheValue(string identifier, string value)
+    {
+        // FF[4] compose: upper-left corner, then lower-right, both on the board; a 1x1 rectangle is written as a point.
+        Assert.Contains(value, AssertMappingError($"(;SZ[9]{identifier}[{value}])").Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("(;SZ[9]AB[])", "AB[] is not a point or a rectangle on a 9x9 board.")]
+    [InlineData("(;SZ[19]AW[tt])", "AW[tt] is not a point or a rectangle on a 19x19 board.")]
+    [InlineData("(;SZ[9]AE[jj])", "AE[jj] is not a point or a rectangle on a 9x9 board.")]
+    [InlineData("(;SZ[9]AB[a])", "AB[a] is not a point or a rectangle on a 9x9 board.")]
+    public void ToRecord_SetupValueNotAPoint_Throws(string text, string expected)
+    {
+        // Catches: a pass value ([] or [tt]) read as a move, which would set no stone instead of failing.
+        Assert.Equal(expected, AssertMappingError(text).Message);
+    }
+
+    [Theory]
+    [InlineData("B", "aa:bb")]
+    [InlineData("W", "cc:dd")]
+    public void ToRecord_CompressedListInAMove_Throws(string identifier, string value)
+    {
+        // A move is a single point: compressed lists belong to the list properties only.
+        AssertMappingError($"(;SZ[9];{identifier}[{value}])");
+    }
+
+    [Fact]
+    public void Replay_OfAMappedSetup_StartsFromTheSetup()
+    {
+        // The capture of the White corner stone needs the Black setup stone on ba.
+        GameRecord record = Map("(;SZ[9]AB[ba]AW[aa];B[ab])");
+
+        IReadOnlyList<MoveResult> results = record.Replay(record.CreateEngine(new GoGameFactory()));
+
+        Assert.Equal([MoveResult.Success(1)], results);
     }
 
     [Theory]
@@ -364,6 +508,27 @@ public class SgfGameMapperTests
         GameRecord record = new(RuleSet.Create(19), []);
 
         Assert.Equal("(;FF[4]GM[1]SZ[19]KM[7.5])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
+    }
+
+    // The lists are pinned exactly: from the first uncovered stone in row-major order, right, then down.
+    [Theory]
+    [InlineData("aa ba ca ab bb cb ac bc cc", "", "B", "AB[aa:cc]PL[B]")]
+    [InlineData("", "dd ed fd de ee fe df ef ff", "W", "AW[dd:ff]PL[W]")]
+    [InlineData("aa", "ee", "W", "AB[aa]AW[ee]PL[W]")]
+    [InlineData("ia ai", "ii", "B", "AB[ia][ai]AW[ii]PL[B]")]
+    [InlineData("aa ba ca da", "ig ih ii", "B", "AB[aa:da]AW[ig:ii]PL[B]")]
+    [InlineData("aa ab ac bc cc", "", "B", "AB[aa:ac][bc:cc]PL[B]")]
+    [InlineData("aa ba ca ab ac", "", "B", "AB[aa:ca][ab:ac]PL[B]")]
+    [InlineData("", "gg gh gi hi ii", "B", "AW[gg:gi][hi:ii]PL[B]")]
+    [InlineData("ed de ee fe ef", "", "B", "AB[ed:ef][de][fe]PL[B]")]
+    [InlineData("cc dc cd dd", "ec fc ed fd", "B", "AB[cc:dd]AW[ec:fd]PL[B]")]
+    [InlineData("", "", "W", "PL[W]")]
+    public void ToTree_Setup_WritesCompressedListsAndTheSideToMove(string black, string white, string toMove, string expected)
+    {
+        PositionSnapshot setup = Position(9, black, white, toMove == "W" ? Color.White : Color.Black);
+        GameRecord record = new(RuleSet.Create(9), setup, [new GameMove(Color.White, new Point(7, 1))]);
+
+        Assert.Equal($"(;FF[4]GM[1]SZ[9]KM[7.5]{expected};W[hb])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
     }
 
     [Fact]
@@ -423,6 +588,23 @@ public class SgfGameMapperTests
     private static GameRecord Map(string text, bool allowSuicide = false)
     {
         return SgfGameMapper.ToRecord(Assert.Single(SgfParser.Parse(text).GameTrees), allowSuicide);
+    }
+
+    // A position from space-separated SGF points ("aa bc"), for expected setups.
+    internal static PositionSnapshot Position(int size, string black = "", string white = "", Color toMove = Color.Black)
+    {
+        var coloring = new PointState[size * size];
+        foreach (string point in black.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            coloring[((point[1] - 'a') * size) + point[0] - 'a'] = PointState.Black;
+        }
+
+        foreach (string point in white.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            coloring[((point[1] - 'a') * size) + point[0] - 'a'] = PointState.White;
+        }
+
+        return new PositionSnapshot(size, coloring, toMove, 0, 0, 0);
     }
 
     private static SgfMappingException AssertMappingError(string text)
