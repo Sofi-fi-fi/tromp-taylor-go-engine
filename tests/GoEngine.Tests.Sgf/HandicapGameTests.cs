@@ -77,6 +77,15 @@ public class HandicapGameTests
     }
 
     [Theory]
+    [InlineData("(;SZ[9]HA[0]AW[aa])", "aa")]
+    [InlineData("(;SZ[9]HA[0]AE[aa])", "")]
+    public void ToRecord_HaZeroWithOtherSetup_LeavesBlackToMove(string text, string white)
+    {
+        // Catches: White given the first move because HA is there, whatever its value.
+        Assert.Equal(SgfGameMapperTests.Position(9, "", white), Map(text).CreateEngine(Engines).Snapshot());
+    }
+
+    [Theory]
     [InlineData("(;SZ[19]HA[2])", 2, 0)]
     [InlineData("(;SZ[19]HA[2]AB[dp])", 2, 1)]
     [InlineData("(;SZ[19]HA[2]AB[dp][pd][dd])", 2, 3)]
@@ -84,6 +93,7 @@ public class HandicapGameTests
     [InlineData("(;SZ[19]HA[10]AB[dp][pd])", 10, 2)]
     [InlineData("(;SZ[9]HA[3]AB[aa:bb])", 3, 4)]
     [InlineData("(;SZ[9]HA[2]AW[cc][gg])", 2, 0)]
+    [InlineData("(;SZ[9]HA[0]AB[aa]AW[bb])", 0, 1)]
     public void ToRecord_HaNotTheNumberOfAbStones_Throws(string text, int handicap, int stones)
     {
         // A compressed list counts its stones, not its values: aa:bb is four.
@@ -137,6 +147,19 @@ public class HandicapGameTests
         GameRecord record = new(RuleSet.Create(19, 0.5m), [new GameMove(Color.White, new Point(16, 16))], handicap: 2);
 
         Assert.Equal("(;FF[4]GM[1]SZ[19]KM[0.5]HA[2]AB[dp][pd];W[qq])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
+    }
+
+    [Fact]
+    public void SetupEqualToAFixedHandicap_StaysASetup()
+    {
+        RuleSet rules = RuleSet.Create(9);
+        PositionSnapshot position = Handicap.CreatePosition(rules, 2);
+
+        GameRecord record = new(rules, position, [new GameMove(Color.White, new Point(4, 4))]);
+
+        Assert.Equal(0, record.Handicap);
+        Assert.Equal(position, record.Setup);
+        Assert.Equal("(;FF[4]GM[1]SZ[9]KM[7.5]AB[gc][cg]PL[W];W[ee])", SgfWriter.Write(SgfGameMapper.ToTree(record)));
     }
 
     [Fact]

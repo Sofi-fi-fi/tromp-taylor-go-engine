@@ -171,6 +171,21 @@ public class GameRecordTests
     }
 
     [Fact]
+    public void Replay_EngineWithOtherKomiAndSuicideRule_FollowsTheEngine()
+    {
+        // The same two-stone suicide; the record's own rules forbid it.
+        GameRecord record = SgfGameMapper.ToRecord(
+            Assert.Single(SgfParser.Parse("(;SZ[9]KM[7.5];B[aa];W[ba];W[bb];W[ac];B[ab];W[ee])").GameTrees));
+        IGoEngine engine = Engines.NewGame(RuleSet.Create(9, 0.5m, allowSuicide: true));
+
+        IReadOnlyList<MoveResult> results = record.Replay(engine);
+
+        Assert.Equal(6, results.Count);
+        Assert.Equal(MoveResult.SelfCapture(2), results[4]);
+        Assert.Equal(0.5m, engine.Score().Komi);
+    }
+
+    [Fact]
     public void Replay_EngineOfAnotherSize_Throws()
     {
         GameRecord record = new(RuleSet.Create(9), [new GameMove(Color.Black, new Point(0, 0))]);

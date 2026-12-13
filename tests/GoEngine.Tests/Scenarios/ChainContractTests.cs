@@ -333,6 +333,18 @@ public abstract class ChainContractTests : EngineContractTests
 
     // IGoEngineFactory.
     [Fact]
+    public void Loading_HistoryNoGameCanHave_IsAccepted()
+    {
+        // No game has removed stones and an empty board: a capture leaves the capturing stone, and a suicide that
+        // empties the board is superko.
+        PositionSnapshot position = Diagram.Parse(
+            ["...", "...", "..."], Color.White, consecutivePasses: 0, blackStonesRemoved: 5, whiteStonesRemoved: 900);
+
+        Assert.Equal(position, CreateEngine(RuleSet.CreateForTests(3), position).Snapshot());
+    }
+
+    // IGoEngineFactory.
+    [Fact]
     public void NewGame_NullRules_Throws()
     {
         ArgumentNullException ex = Assert.Throws<ArgumentNullException>(() => Factory.NewGame(null!));
