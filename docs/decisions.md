@@ -1,9 +1,10 @@
 # Design decisions
 
 Decisions made while implementing the move engine. Each one refines a section of the approved
-design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)), which stays
-unchanged. Where they differ, the design document states what is required and this file states how it is
-implemented.
+design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)). That document
+changes only in named sections: §1 "Scope extension", the genmove row of §3, the ids in §5, and in §1, §6 and §7
+the planned tests that are only sampled, changed or dropped. Where they differ, the design document states what is
+required and this file states how it is implemented.
 
 ## Contents
 
@@ -22,6 +23,8 @@ implemented.
 13. [Fixed handicap](#13-fixed-handicap)
 14. [GTP adapter](#14-gtp-adapter)
 15. [Performance tests](#15-performance-tests)
+16. [Entry points](#16-entry-points)
+17. [Monte Carlo move choice](#17-monte-carlo-move-choice)
 
 ## 1. Move journal and place-and-rollback
 
@@ -179,6 +182,45 @@ After `Play(color)`, the opponent's removed counter grows by `Captured` and the 
   reuses it instead of a second, unjournaled copy. Undo never goes back past the loaded position, so the
   load entries would only hold memory for the whole game.
 - **Visibility:** a public factory must not hand out an engine that breaks the `IGoEngine` contract.
+
+### 7.1 4×4 colorings: a sample in the fast suite, the full range on request
+
+**Decision.** On one loaded coloring Core and the Reference must both load it or both refuse it, give the same
+score, and agree on every play and pass of both colors (result, snapshot, chains, liberties).
+- **Fast suite:** 100 random codes out of the 3¹⁶, with the suite's seed, each with suicide forbidden and allowed.
+  A coloring both engines refuse counts as a case; a guard test checks that the sample holds enough legal
+  colorings, captures and suicides.
+- **Category `Exhaustive`:** by default 20 000 codes spread evenly over the range; `EXHAUSTIVE_4X4_LIMIT=n` sets
+  another number, and only `EXHAUSTIVE_4X4_LIMIT=all` runs every code. The full run also checks the number of legal
+  colorings, 24 318 165. A malformed value fails the test.
+- **The full range has never been run.** It would take about 10 h 40 min on 20 threads, extrapolated from a sample.
+
+[§6 Exhaustive testing on small boards; §7 Test oracle]
+
+**Why.** Design §6 asks for a full enumeration on demand, isolated from the everyday cycle. With the full range as the
+default, running the category would start a ten-hour job by accident. Codes spread evenly, because the first ones
+are mostly empty boards. The count 24 318 165 comes from the instructor's feedback, not from this code, so it would
+also catch an error in the enumeration.
+
+### 7.2 Long games on large boards
+
+**Decision.** The differential property on random games (Core against the Reference after every action) runs in the
+fast suite on boards up to 7×7, and in category `Heavy` on boards from 2×2 to 19×19: 100 games of up to 1083 actions,
+half of them drawn with a random position to load, about 2 min 27 s. [§6 Techniques by component; §7 Test oracle]
+
+**Why.** Small boards fill up quickly and give many captures and superko rejections per second, but they cannot show
+an error that needs a long history or a large board. The Reference compares whole positions, so on 19×19 it is too
+slow for every run and for mutation testing.
+
+### 7.3 No symmetry reduction
+
+**Decision.** The 4×4 enumeration does not skip colorings that are symmetric to one already checked. [§6 Exhaustive
+testing on small boards]
+
+**Why.** Reducing by the board symmetries and the color swap would save roughly a factor of ten (an estimate), but a
+mistake in the reduction would silently skip colorings, so the reduction would need tests of its own. It would also
+check one orientation of each shape only, and a wrong direction in the neighbour code shows in some orientations and
+not in others.
 
 ## 8. Positional superko
 
@@ -347,9 +389,10 @@ testing; the Core run stays in it.
 
 **Refines:** design.md §1 "Project scope" (MVP: SGF parser and serializer; Out of scope: rectangular boards),
 §2 "Domain", §3 "Rule decisions" (Game format: SGF `FF[4]`, square boards only), §4 "Architecture"
-(Solution structure: GoEngine.Sgf), §5 "Invariants and properties" and §6 "Testing strategy" (Bug-lab rows
-5 and 20; coverage target). SGF1–SGF4 below are the four SGF rows of the §5 table, in order: round-trip,
-only `SgfParseException` on any input, escaping and nesting, replay equals manual play.
+(Solution structure: GoEngine.Sgf), §5 "Invariants and properties", §6 "Testing strategy" (Bug-lab rows
+5 and 20; coverage target) and §7 "Test oracle" (Corpus of real games). SGF1–SGF4 below are the four SGF rows
+of the §5 table, in order: round-trip, only `SgfParseException` on any input, escaping and nesting, replay
+equals manual play.
 
 The lexer, parser, writer and game mapping were built in parallel with the move engine and merged without an
 entry here; this section records their decisions as the code implements them.
@@ -393,7 +436,9 @@ entry here; this section records their decisions as the code implements them.
 - FF[4] describes whitespace as "space, tab, carriage return, line feed, vertical tab and so on":
   `char.IsWhiteSpace` covers that list without enumerating it.
 - Unescaped values are what every consumer wants (B/W points, SZ, KM). Splitting compose values needs the
-  property type; no supported property is a compose, so splitting is left to the code that will need it.
+  property type, so it is left to the mapper, which splits only point lists (§10.17).
+
+**Changed.** The last reason used to say that no supported property is a compose; compressed point lists are.
 
 ### 10.3 No recursion on nesting depth
 
@@ -443,8 +488,8 @@ text in one `StringBuilder`. [§5 SGF1, SGF3; §6 Bug-lab rows 5 and 20]
   `ArgumentOutOfRangeException` (size or komi out of range) is wrapped in `SgfMappingException`. [§1; §3]
 - **Komi:** parsed with the invariant culture (leading sign, decimal point); written without trailing zeros,
   and zero as `0`. [§3]
-- **Unsupported content:** `AB`, `AW`, `AE`, `HA` and `PL` on the main line are an error (setup and handicap
-  are not supported yet); other properties are ignored; only the first variation is read. [§1; §3]
+- **Setup and other content:** `AB`, `AW`, `AE`, `HA` and `PL` are read from the root (§10.8 to §10.17); later on the
+  main line they are an error. Other properties are ignored; only the first variation is read. [§1; §3]
 - **Suicide rule:** SGF has no property for `AllowSuicide`, so `ToRecord` takes it as an argument and
   `ToTree` does not write it. [§3; §5 SGF1]
 - **GameRecord:** rejects undefined colors and off-board points. `Replay` checks only the board size, plays
@@ -462,48 +507,210 @@ text in one `StringBuilder`. [§5 SGF1, SGF3; §6 Bug-lab rows 5 and 20]
   the `RuleSet` exception keeps `SgfMappingException` the one exception for content that cannot be mapped.
 - **Komi:** a decimal-comma locale must not change the value; a `decimal` keeps its scale (`7.50`), so the
   writer drops trailing zeros, and `0` avoids a negative zero printing as `-0`.
-- **Unsupported content:** setup and handicap change the position without moves, which `GameRecord` cannot
-  hold; ignoring them would replay a different game. Comments and other properties do not change the game.
+- **Setup and other content:** setup changes the position without a move, so ignoring it where it is not supported
+  would replay a different game. Comments and other properties do not change the game.
 - **Suicide rule:** writing a made-up property would produce files other programs misread.
 - **GameRecord:** a record that cannot be written (undefined color, no coordinate) must not exist. The
   engine judges the moves (occupied points, superko), so `Replay` leaves legality to it and reports where
   the game stops being legal.
 
-### 10.7 The one uncovered branch
+**Changed.** Setup properties used to be an error everywhere; they are now read from the root.
 
-**Decision.** GoEngine.Sgf has one uncovered branch: the compiler-generated null check in
-`SgfGameMapper.ReadPoint`'s `value is "" or "tt"`. The code is not rewritten to cover it. [§6 coverage
-target]
+### 10.7 The uncovered branches
 
-**Why.** `SgfProperty` rejects null values, so the branch cannot be reached. Rewriting the pattern only to
-move the number would make the code less direct for no change in behaviour; coverage is 100% of lines and
-99.6% of branches without it.
+**Decision.** GoEngine.Sgf has three uncovered branches, all generated by the compiler in `SgfGameMapper`. The code
+is not rewritten to cover them. [§6 coverage target]
+- `ReadPoint`, `value is "" or "tt"`: the null check of the pattern.
+- `ReadStart`, the `switch` on the value of `PL`: the case for null.
+- `ReadSetupList`, the lambda in `Where`: the reuse of a delegate the compiler caches.
+
+**Why.** `SgfProperty` rejects null values, so the first two cannot be reached; the lambda's line runs once per call,
+so its cached delegate is never reused. Rewriting the code only to move the number would make it less direct for no
+change in behaviour; coverage is 100% of lines and 99.2% of branches without it.
+
+**Changed.** There was one such branch (99.6%) before setup was read; `PL` and the point lists added the other two.
 
 ### 10.8 Handicap games
 
-**Decision.** This adds to §10.6 and replaces only its "Unsupported content" rule for `HA` and `AB`.
-`GameRecord` holds a handicap count (`0` = none; otherwise one `Handicap.FixedPoints` accepts for the size,
-else `ArgumentOutOfRangeException`), compared by `Equals`. `ToRecord` accepts `HA[n]` only together with
-`AB` in the root, and only when the `AB` points, as a set, are exactly `Handicap.FixedPoints(size, n)`.
-Everything else stays a mapping error: `AB` without `HA`, `HA` without `AB`, other `AB` points, `HA` the
-fixed placement does not accept (wrapped as for `RuleSet`), `HA`/`AB` outside the root, `AW`, `AE` and `PL`
-anywhere, a compressed point list such as `AB[dp:pd]`, and setup with a move in one node. `ToTree` writes
-`HA[n]` and the `AB` points in placement order after `KM`. `GameRecord.CreateEngine(factory)` returns a new
-game, or the handicap position loaded through `IGoEngineFactory.Load`; `Replay` is unchanged. Round trip
-(SGF1) and replay (SGF4) cover handicap games. [§1 Nice to have; §3 Handicap; §5 SGF1, SGF4]
+**Decision.** `GameRecord` holds a handicap count (`0` = none; otherwise one `Handicap.FixedPoints` accepts for the
+size, else `ArgumentOutOfRangeException`), compared by `Equals`. `ToRecord` reads `HA[n]` with `AB` in the root as a
+handicap when the `AB` points, as a set, are exactly `Handicap.FixedPoints(size, n)` and the root has no `AW`, `AE` or
+`PL`; any other placement is a setup (§10.13). `ToTree` writes `HA[n]` and the `AB` points in placement order after
+`KM`, never compressed. `GameRecord.CreateEngine(factory)` returns a new game, or the start position loaded through
+`IGoEngineFactory.Load`; `Replay` plays on the engine it is given. Round trip (SGF1) and replay (SGF4) cover handicap
+games. [§1 Nice to have; §3 Handicap; §5 SGF1, SGF4]
 
 **Why.**
-- **Count, not position:** a handicap game is fully described by its rules and stone count, so
-  `GameRecord` stays a record of moves; free placement would need a position, which it cannot hold.
+- **A count for the fixed placement:** a fixed handicap is fully described by the rules and the stone count, and it is
+  the same placement `fixed_handicap` makes in GTP (§14.23). Free placement needs a position, which is a setup.
 - **As a set:** FF[4] does not order point lists; other programs write handicap stones in other orders.
-- **Compressed lists:** fixed handicap points are never a rectangle, so `[aa:cc]` support would only add
-  code for files this mapper rejects anyway.
 - **Setup with a move:** FF[4] forbids mixing setup and move properties in one node; reading one of them
-  first would be a guess.
+  first would be a guess, so it is an error.
 - **Orientation:** SGF rows count from the top, so the 19×19 two-stone handicap D4 Q16 is `AB[dp][pd]`; a
   test checks this text, because `AB[dd][pp]`, the other diagonal, is just as plausible a mistake.
 - **Loaded, not played:** loading makes the handicap position the first superko entry and the bottom of
   `Undo` (§13).
+
+**Changed.** Free placement, `AB` without `HA`, `AW`, `AE`, `PL` and compressed lists used to be errors, because a
+record could hold a count but no position. It can now hold a setup (§10.9).
+
+### 10.9 A setup is the record's start position
+
+**Decision.** A `GameRecord` has one start position: an empty board, a fixed `Handicap` or a `Setup`
+(`PositionSnapshot`), never a handicap and a setup together. The setup has the rules' size, no passes and no removed
+stones. An empty board with Black to move is stored as `Setup == null`. A setup that equals a fixed handicap position
+stays a setup: it is written with `PL` and without `HA`, is read back as a setup, and is not equal to the handicap
+record with the same stones. [§3 Game format; §5 SGF1]
+
+**Why.** One start position leaves no question of which applies first. Passes and removed stones belong to moves
+before the start, which SGF does not hold. The empty board needs one representation, because the round trip
+compares records. The handicap is different: `HA` is information the file states, and a setup given by the caller
+does not state it, so turning one into the other would add something nobody said.
+
+### 10.10 The liberty rule stays in Core
+
+**Decision.** The `GameRecord` constructor checks that every chain of the setup has a liberty by loading the setup
+through `GoGameFactory.Load`; the mapper turns that `ArgumentException` into `SgfMappingException`. [§3 Game format;
+§4 Architecture]
+
+**Why.** The rule then has one implementation (§3, §12.5). A record whose start position no engine would load must
+not exist.
+
+### 10.11 The setup is loaded, not played
+
+**Decision.** `CreateEngine` loads the setup, so it is the first superko entry and `Undo` stops there. [§3 Game format;
+§5 SGF4]
+
+**Why.** The same as for a handicap (§10.8): the stones are not moves, and the game cannot go back past its start.
+
+### 10.12 Setup only in the root
+
+**Decision.** `AB`, `AW`, `AE`, `PL` and `HA` after the root are a mapping error. [§3 Game format]
+
+**Why.** A record is one start position plus moves. A position changed in the middle of a game is not the result of a
+move, so it has no place in the superko history.
+
+### 10.13 Handicap or setup
+
+**Decision.** The root is read as a `Handicap` only for `HA` with `AB` on exactly the fixed points and no `AW`, `AE` or
+`PL`. Any other root setup is a `Setup`: free placement, `HA[1]`, `HA` on a size without a fixed placement, and the
+fixed points together with `PL`, even `PL[W]`. [§3 Handicap; Game format]
+
+**Why.** A `Handicap` is written back as `HA` and `AB` alone, so only a root that says exactly that is read as one.
+
+### 10.14 HA must count the AB stones
+
+**Decision.** `HA` is one number and equals the number of stones `AB` sets: stones, not list values, so `AB[aa:bb]`
+counts four. Otherwise it is a mapping error. `HA` is checked but not stored for a setup. `HA[0]` without other setup
+is accepted as a game without handicap. [§3 Handicap; Game format]
+
+**Why.** FF[4] makes `HA` informational, but a number that contradicts the stones means a broken file, and choosing
+either would be a guess. The stones of a setup already say what the count would. `HA[0]` satisfies the same rule: zero
+stones, zero handicap.
+
+### 10.15 The side to move
+
+**Decision.** `PL` decides. Without it White moves first if `HA` is greater than 0 and Black otherwise. `PL` alone is a
+setup: `PL[W]` gives an empty board with White to move, and `PL[B]` the ordinary start (§10.9). Like the other setup
+properties it must not share a node with a move. [§3 Move colour; Game format]
+
+**Changed.** Any `HA` in the root used to give White the first move, so `HA[0]AW[aa]` did too, although `HA[0]` alone
+left it to Black.
+
+**Why.** White moves first in a handicap game, and `HA[0]` places no handicap stones. FF[4] counts `PL` among the setup
+properties; ignoring it when it stands alone would lose the side to move. It matters even though every SGF move names
+its color, because the snapshot and moves without a color use it.
+
+### 10.16 One value per point
+
+**Decision.** A point set twice in one node is a mapping error, within one property and across `AB`, `AW` and `AE`. `AE`
+changes nothing else: the board before the root is empty. [§3 Game format]
+
+**Why.** FF[4] requires the points to be unique. With two different values the result would depend on the order of the
+properties, which has no meaning in SGF.
+
+### 10.17 Reading compressed point lists
+
+**Decision.** `AB`, `AW` and `AE` accept the rectangle `[xy:zw]` from its upper-left to its lower-right corner, both on
+the board; reversed corners, a 1×1 rectangle and pass values are errors. `B` and `W` take a single point only. [§3 Game
+format; §5 SGF3]
+
+**Why.** These are the FF[4] rules for point lists; other programs write setup this way. The lexer turns `\:` into `:`
+(§10.2), so the mapper cannot tell them apart; that is harmless, because a valid point holds neither character.
+
+### 10.18 Writing a setup
+
+**Decision.** `AB` and `AW` are written only for a color with stones, `PL` always, `AE` and `HA` never. [§5 SGF1]
+
+**Why.** FF[4] needs at least one value per property. With `PL` always there, the side to move does not depend on the
+reader's default. On an empty start board there is nothing for `AE` to clear.
+
+### 10.19 Writing compressed lists: a greedy cover
+
+**Decision.** Stones of one color are grouped in reading order: from the first stone not yet covered as far right as
+possible, then down while the whole row segment is stones. The rectangles do not overlap; a single stone is written
+as a point. [§5 SGF1]
+
+**Why.** It is linear in the board, always valid, and gives one text per position, but not always the fewest
+rectangles. The fewest would be a minimum partition into rectangles, because FF[4] forbids a repeated point. That
+is solvable in polynomial time by bipartite matching (only a cover with overlaps is NP-hard), but it is much more
+code to save a few bytes. The round-trip property is joined by one that expands the written lists without the
+mapper, so a mistake shared by its reader and writer is seen.
+
+### 10.20 Fuzzing
+
+**Decision.** The fuzz property gives the parser, in four cases of five, a valid document (generated, or one of four
+tricky ones) with one to six characters inserted, deleted or replaced, and otherwise up to 30 random characters. The
+characters are drawn from a weighted SGF alphabet: mostly `()[];`, then a few identifier letters, whitespace, and
+characters that are valid only inside a value, rarely any UTF-16 code unit. Each parse must finish within 5 s. A
+text that parses must also survive write and parse, and each of its game trees must map and replay or give
+`SgfMappingException`. The fast suite runs 100 inputs; category `Heavy` runs 100 000 with fixed seeds, about 25 s. A
+test checks that the inputs reach parse errors, mapping errors and replays. [§5 SGF2; §6 GoEngine.Sgf techniques]
+
+**Why.** A lexer error ends the parse at the first bad character, so evenly drawn characters would rarely reach the
+parser's own errors. A parse takes well under a millisecond; 5 s leaves room for a loaded machine and still turns a
+hang into a failed test.
+
+### 10.21 Corpus of real games
+
+**Decision.** 40 games from Andries Brouwer's database, which its index page places in the public domain, on 9×9, 13×13,
+15×15, 17×17 and 19×19; `Corpus/SOURCE.md` gives the address of each file and the origin of each expected value. Each
+file is parsed and written back, its main line is compared with the expected game, and it is replayed on Core and the
+Reference, which are compared after every move and on the final `Score()`.
+- The size comes from the folder in the database, for every file.
+- The handicap (5 files) and the number of moves (8 files) come from Brouwer's index pages; where those give no
+  value, none is checked.
+- The first and the last move were read by hand from every file.
+
+[§6 GoEngine.Sgf techniques; §7 Corpus of real games]
+
+**Why.** Values taken from the mapper's own output would make it its own oracle. Games whose comments are third-party
+commentary are left out: the public-domain statement covers the games, not that text.
+
+### 10.22 Corpus: differences from design §7
+
+**Decision.**
+- **Handicap:** the plan excluded games with `AB`, `AW` or `AE`. Two games with a fixed handicap, stored as `AB`, are
+  in the corpus.
+- **Illegal moves:** the plan dropped a game at the first move the Reference rejects. Here every move must be accepted
+  by both engines, otherwise the test fails.
+- **Computer games:** the plan also had a group of computer games whose score is compared with `RE[]`. The corpus has
+  no such group, and `RE[]` is not compared.
+
+[§7 Corpus of real games]
+
+**Changed.** Design §7 used to state only the plan; it now states these three differences too.
+
+**Why.**
+- **Handicap:** these games check the handicap mapping on files this project did not write. The exclusion as such no
+  longer has a reason, since the mapper reads setup (§10.9). The corpus was not extended with other setup games
+  for lack of time.
+- **Illegal moves:** these games were really played, so a rejected move most likely means a bug here or a broken file;
+  dropping the game would hide it.
+- **Computer games:** they would have to be played to the end under these rules, with every dead stone captured, and
+  such games are the costly part of the corpus. The human games cannot replace them for `RE[]`: they ended by
+  resignation or were counted with dead stones taken into account, so their `RE[]` cannot be compared with a score
+  that leaves every stone on the board. They are compared between the two engines instead.
 
 ## 11. Benson's algorithm
 
@@ -700,6 +907,17 @@ board full of Black scored 81:0:0. `Validate` lets the GTP adapter check a mark 
 and 4×4 colorings in which every chain marked alone is refused exactly when `PassAliveOracle` (§11.7) cannot
 capture it.
 
+### 12.7 Refused when marked, not when scored
+
+**Decision.** The GTP adapter refuses a pass-alive chain in `tt-mark_dead` itself; it does not store the mark
+and leave the refusal to `final_score`. [§1 Scope extension; §3 Dead stone marking via GTP]
+
+**Why.** The error answers the command that names the wrong chain. Refused only in `final_score`, it would come
+later, with several marks set, and block the score until the controller found and removed the bad one;
+`final_status_list dead` would meanwhile list a chain that cannot be dead. The early check is enough: each chain
+is judged on the position as given (§12.6), and every change of the position drops the marks (§14.25), so
+marks once accepted, or any part of them left after unmarking, are still accepted by `DeadStoneMarker.Score`.
+
 ## 13. Fixed handicap
 
 **Refines:** design.md §1 "Project scope" (Nice to have: handicap), §2 "Domain" (Terms: Handicap), §3
@@ -817,10 +1035,13 @@ exception message, say) would cut it short.
 
 ### 14.9 Handler exceptions
 
-**Decision.** An exception in a handler becomes `?[id] <message>`, and the session continues. [§5 GTP:
-scenario, fuzzing row]
+**Decision.** An exception that leaves a handler becomes `?[id] <message>`, and the session continues. It is
+also counted as a bug (§14.29). [§5 GTP: scenario, fuzzing row]
 
-**Why.** No command may end the session; an unexpected error is just a failed command.
+**Why.** No command may end the session, whatever goes wrong inside it. Bad input is not such a case: handlers
+answer it with an error response of their own.
+
+**Changed.** This entry used to call an unexpected error "just a failed command"; it is now counted as well.
 
 ### 14.10 Starting game
 
@@ -892,10 +1113,26 @@ from the top (§13.2).
 
 **Decision.** Candidates are the empty points except the mover's own eyes (every on-board neighbour is the
 mover's stone), shuffled by a `Random` with a seed (constructor parameter, default 20261127) and tried
-through `Play`; if none is accepted the engine passes. [§3 Move selection (genmove)]
+through `Play`; if none is accepted the engine passes. With playouts, the move is chosen among the accepted
+candidates by Monte Carlo (§17). [§1 Scope extension; §3 Move selection (genmove)]
+
+**Changed.** The first accepted candidate used to be the move; it still is with 0 playouts.
 
 **Why.** A rejected `Play` changes nothing, so trying candidates in random order picks a random legal move
 without repeating the rules in the adapter. The seed makes a session replay identically.
+
+**One generator per engine.** The `Random` is created once, in the constructor; `undo`, `clear_board` and
+`boardsize` neither rewind nor reseed it, so `genmove` on the same position may answer differently later in a
+session. Design §4 promises that the result depends on the `RuleSet` and the sequence of calls, and this keeps
+it: the same commands from the start give the same answers. Rewinding on `undo` would need the generator's
+state stored with every move, and §4 does not ask for it.
+
+**Tests.** `Genmove_BackToTheSamePosition_ContinuesTheGenerator` expects exact answers (C6, then F8), which
+depend on the algorithm of `System.Random` for a given seed and of `Random.Shuffle`. .NET keeps the seeded
+algorithm for compatibility but does not guarantee it across major versions. The target framework `net10.0`
+keeps the tests on the .NET 10 runtime; `global.json` sets only the minimum SDK (10.0.100, `latestMajor`), and
+CI checks that the SDK is 10.0.x. After a move to a new major version these two values may need updating. The
+own-eye check is tested in each of the four directions with one opponent stone next to the point.
 
 ### 14.19 genmove after the game is over
 
@@ -968,8 +1205,9 @@ via GTP]
 
 **Why.** Marks name stones of one position; kept across a change, a mark could name an empty point or part of a
 chain, which `DeadStoneMarker.Score` rejects. Marking happens after the game is over, when `genmove` makes no
-move, so it must not lose the marks. The `fixed_handicap` drop cannot be observed by a test: it needs an empty
-board, which is reached only through commands that already drop the marks.
+move, so it must not lose the marks. `clear_board` and `boardsize` are tested with no move after the command,
+because an accepted `play` would drop the marks and hide a missing drop. The `fixed_handicap` drop cannot be
+observed by a test: it needs an empty board, which is reached only through commands that already drop the marks.
 
 ### 14.26 final_status_list
 
@@ -981,9 +1219,10 @@ line. An empty list is an empty result (decision 14.4). It answers before the ga
 list, so it is always `alive`. [§1 Scope extension; §3 Dead stone marking via GTP; Dead stones]
 
 **Why.** Spec 4.3: an engine that cannot tell seki from independent life reports those stones as alive. A fixed
-order makes the output comparable in tests and independent of how chains are stored. Answering before the end
-lets a controller check marks at any time; the spec makes the result meaningful only once the game is over but
-does not require a failure.
+order makes the output comparable in tests and independent of how chains are stored; the order inside a line is
+tested with a bent chain (`C5 D5 C4`), dead and alive, because a chain in one column looks the same when sorted
+by column first. Answering before the end lets a controller check marks at any time; the spec makes the result
+meaningful only once the game is over but does not require a failure.
 
 ### 14.27 final_score with marks
 
@@ -1003,6 +1242,18 @@ The Sgf copy must be the same file except the namespace. [§6 fixed FsCheck seed
 
 **Why.** Mutation runs need to lower the case count. Attribute arguments must be constants, so the environment
 can reach FsCheck only through an attribute constructor, as in GoEngine.Tests.
+
+### 14.29 Counter of unexpected exceptions
+
+**Decision.** `GtpEngine` counts the exceptions its dispatcher catches (`UnexpectedExceptions`) and keeps the
+full text of the last one, stack trace included (`LastUnexpectedException`). Both are `internal`; GTP output is
+unchanged. The fuzz property asserts that the count is 0 after every session, and its generator also produces
+`fixed_handicap`, `final_status_list`, `tt-mark_dead`, `tt-unmark_dead` and `tt-clear_dead` with valid and
+invalid arguments. [§5 GTP: fuzzing row; §6 GoEngine.Gtp techniques]
+
+**Why.** Handlers answer bad input themselves, so an exception that reaches the dispatcher is a bug. Its answer,
+`? <message>`, is a well-formed GTP error, so a fuzz test that checks only the form of responses accepts it. The
+counter makes such a bug visible to the test without ending the session (§14.9) or telling the controller more.
 
 ## 15. Performance tests
 
@@ -1146,3 +1397,126 @@ a fresh engine keeps. GC pauses were about a quarter of the time at 4800 moves, 
 **Why.** `DisableParallelization` on the Performance collection applies only inside one test project. Without
 `-m:1`, `dotnet test` started all three projects within 0.4 s, and their timings disturbed each other. With `-m:1`
 each project started after the previous one had finished, so no script is needed.
+
+## 16. Entry points
+
+**Refines:** design.md §4 "Architecture" (Key principles: Single contract; Main Core types: DeadStoneMarker, RuleSet).
+
+**Decision.** Each public entry point checks what it needs to give a defined result. What it cannot know, or what
+only its caller can decide, is left to the caller and listed here.
+
+| Entry point | Checks | Leaves to the caller | Test |
+| :---- | :---- | :---- | :---- |
+| `IGoEngineFactory.Load` | No null argument; the position has the rules' size; every chain has a liberty | Whether a game could have led to the position: the passes and removed-stone counters are taken as given | `ChainContractTests.Loading_HistoryNoGameCanHave_IsAccepted` |
+| `DeadStoneMarker.Validate`, `Score` | No null argument; equal sizes; every chain has a liberty; suicide forbidden unless the marking is empty; the marking is whole chains of stones on the board, none pass-alive | Whether a marked chain is really dead | `DeadStoneMarkerTests.ChainWithOneEye_CanBeMarked` |
+| | | Whether the game is over | `DeadStoneMarkerTests.WholeBlackChain_IsRemoved` |
+| `GameRecord.Replay` | The engine is not null and has the record's board size | The engine's komi and suicide rule | `GameRecordTests.Replay_EngineWithOtherKomiAndSuicideRule_FollowsTheEngine` |
+| | | The engine's position: it should be the record's start position, as `CreateEngine` gives it | No test |
+| `SgfGameMapper.ToTree` | The record is not null; its constructor has checked the rest | Keeping `AllowSuicide` and passing it to `ToRecord` | `SgfGameMapperTests.ToRecordOfToTree_AllowSuicide_IsLostUnlessPassedAgain` |
+| `ScoreResult` | No count is negative; the absolute komi is at most 361 | Whether the three counts add up to the points of a board | `ScoreResultTests.Constructor_CountsThatFitNoBoard_AreAccepted` |
+| `MonteCarloMovePicker.Choose` | No null argument; the color is defined; the rules have the game's board size | Whether the rules have the game's suicide rule | No test |
+| | | The komi that playouts are judged by; the komi of the rules is not used | `MonteCarloMovePickerTests.Playouts_AreJudgedByTheKomiArgumentNotTheRuleSetKomi` |
+
+**Why.**
+- **`Load`:** a position does not hold its history, so the counters cannot be verified in general, and a check for
+  some impossible cases would suggest that the others are checked too.
+- **`DeadStoneMarker`:** which chains are dead is an agreement of the players (§12.2); only a pass-alive chain is
+  certainly not dead. The marker takes a position, not a game, so it can score one at any time, like `Score()`.
+- **`Replay`:** `IGoEngine` does not expose its rules. Replaying under other rules is also useful, for example to see
+  where a game stops being legal when suicide is forbidden.
+- **`ToTree`:** SGF has no property for the suicide rule (§10.6).
+- **`ScoreResult`:** it does not know the board size. `AreaScorer` counts every point once, and tests check the sum on
+  every score an engine gives.
+- **`Choose`:** `IGoEngine` does not expose its rules, so only the board size can be compared. Another suicide rule
+  affects only the playouts, because legality is tested on the game itself. Komi is an argument (§17.6).
+
+## 17. Monte Carlo move choice
+
+**Refines:** design.md §1 "Project scope" (Scope extension), §3 "Rule decisions" (Move selection (genmove)) and
+§4 "Architecture" (Key principles: Full determinism and isolation).
+
+### 17.1 Flat Monte Carlo, not a search tree
+
+**Decision.** `MonteCarloMovePicker` scores every legal candidate by random games (playouts) from the position after
+it and returns the one with the best share of wins; a draw counts as half a win. There is no search tree (UCT). [§1
+Scope extension; §3 Move selection (genmove)]
+
+**Why.** One level of evaluation is enough for the scope of this project, and it leaves no tree to keep consistent with
+undo. The cost is strength: on an empty 19×19 board 500 playouts are one or two per candidate, so the choice there is
+close to random. UCT would be the next step.
+
+### 17.2 Candidates live in Core
+
+**Decision.** `MoveCandidates` in Core lists the empty points that are not the mover's own eyes, in row-major order.
+Both the choice and the playouts use it; the GTP adapter has no copy. [§3 Move selection (genmove)]
+
+**Why.** One rule for both. Without the own-eye filter a random player fills its eyes until its groups die, so playouts
+would not end sensibly.
+
+### 17.3 One code path for 0 playouts
+
+**Decision.** `Choose` shuffles the candidates once and tests all of them with `Play` and `Undo` on the real game. With
+0 playouts it then returns the first legal one, instead of stopping at it.
+
+**Why.** The answer and the random numbers used are the same as in the old choice, and a test compares both with a copy
+of the old algorithm. The extra `Play` calls cost less than a second path to test.
+
+### 17.4 Playouts are spread evenly
+
+**Decision.** Playouts go round the legal candidates in shuffled order, so their counts differ by at most one. With
+fewer playouts than candidates only the first ones are evaluated, and the others are never chosen. On a tie the earlier
+candidate wins.
+
+**Why.** The shuffle makes the evaluated candidates a uniform random sample, so no part of the board is preferred.
+
+### 17.5 Superko is approximate in playouts
+
+**Decision.** A playout runs on a game loaded from the position after the candidate, so its superko history starts with
+that position. [§3 Ko]
+
+**Why.** A playout may repeat a position of the real game, which only blurs the estimate. The returned move is always
+legal, because the candidate itself was tested on the real game with its whole history.
+
+### 17.6 Komi is an argument
+
+**Decision.** `Choose` takes komi separately from the `RuleSet` and judges playouts by it.
+
+**Why.** The komi of a GTP session lives in the adapter (§14.12). With the rule set's komi the engine would play for a
+result other than the one `final_score` reports.
+
+### 17.7 A playout has a move limit
+
+**Decision.** A playout ends after two passes or after 3 · size² moves, passes included, and is then scored as it
+stands.
+
+**Why.** Superko makes every game finite but not short: a long cycle of captures could go on for very many moves.
+
+### 17.8 Determinism
+
+**Decision.** The shuffle and the playouts draw from the session's one `Random` (§14.18). [§4 Full determinism and
+isolation]
+
+**Why.** The same seed and the same calls give the same answers. Time is never read, so the number of playouts is fixed
+instead of a time limit.
+
+### 17.9 Number of playouts
+
+**Decision.** The `GtpEngine` constructor defaults to 0 playouts; `Program.cs` passes `GtpEngine.DefaultPlayouts`, which
+is 500.
+
+**Why.**
+- **0 in the constructor:** tests and fuzz sessions that do not ask for Monte Carlo stay fast and keep their exact
+  expected answers.
+- **500 in the program:** more than the 361 points of 19×19, so every candidate gets at least one playout, within about
+  2 s per move.
+
+Measured for `genmove b` on an empty board with the Release program, median of 5 after one warm-up move. The machine was
+shared, so the times are rough; 500 playouts were measured twice.
+
+| Playouts | 9×9 | 13×13 | 19×19 |
+| :---- | :---- | :---- | :---- |
+| 200 | 0.15 s | 0.18 s | 0.61 s |
+| 500 | 0.10 s, 0.12 s | 0.35 s, 0.39 s | 1.47 s, 1.39 s |
+| 1000 | 0.24 s | 0.83 s | 2.53 s |
+
+The first 19×19 move of a session took 2.1 s, and one later sample took 2.4 s.

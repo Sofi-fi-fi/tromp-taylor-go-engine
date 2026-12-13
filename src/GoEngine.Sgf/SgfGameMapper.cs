@@ -61,6 +61,9 @@ public static class SgfGameMapper
     /// position, then one node per move. A handicap is written as <c>HA</c> and <c>AB</c>; a setup as <c>AB</c> and
     /// <c>AW</c>, compressed and only for a color with stones, and always <c>PL</c>.
     /// </summary>
+    /// <remarks>
+    /// <see cref="RuleSet.AllowSuicide"/> is not written: the caller keeps it and passes it to <see cref="ToRecord"/>.
+    /// </remarks>
     public static SgfGameTree ToTree(GameRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -192,9 +195,10 @@ public static class SgfGameMapper
             return (stones, null);
         }
 
-        // FF[4] go.html: without PL, White moves first in a handicap game and Black otherwise.
+        // FF[4] go.html: without PL, White moves first in a handicap game and Black otherwise. HA[0] means no handicap
+        // stones, so nothing gives White the first move.
         Color toMove = player is null
-            ? (count is null ? Color.Black : Color.White)
+            ? (stones > 0 ? Color.White : Color.Black)
             : Single(player) switch
             {
                 "B" => Color.Black,

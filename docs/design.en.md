@@ -32,7 +32,7 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 - SGF parser and serializer (`FF[4]`), including variations and escaping.
 - Basic GTP v2 (console host, no graphical interface).
 - Naive oracle implementation and differential tests against the core.
-- Exhaustive enumeration on small 3×3 and 4×4 boards (via the internal RuleSet factory).
+- Exhaustive enumeration on 3×3 boards and, on request, on 4×4 boards, which are sampled by default (via the internal RuleSet factory).
 
 ### Nice to have
 
@@ -45,6 +45,10 @@ Develop a library that implements the rules of Go according to the formal Tromp-
 - The instructor asked for dead stone marking to use the result of Benson's algorithm.
 - Marking refuses unconditionally alive chains: such a chain cannot be dead.
 - Benson's algorithm assumes suicide is forbidden. So when the rules allow suicide, a non-empty marking is refused.
+- SGF setup positions: a game may start from stones set in the root node (`AB`, `AW`, `AE`) with a given side to move (`PL`). Such a game is also written back to SGF.
+- Compressed SGF point lists (`AB[aa:cc]`) are read and written for setup stones.
+- Monte Carlo move choice for genmove. This refines the "Move selection (genmove)" row of section 3: the candidates and the pass rule stay, but among the legal candidates the move with the best share of wins in random games (playouts) is chosen. This is flat Monte Carlo, without a search tree. With 0 playouts the choice is random, as before.
+- The determinism of section 4 is kept: playouts use the same random generator with a fixed seed as genmove.
 
 ### Out of scope
 
@@ -102,7 +106,7 @@ Tromp-Taylor rules: <https://tromp.github.io/go.html>
 | Move colour | By default moves alternate, Black moves first. Play and Pass can be made with an explicit colour, including several times in a row with the same colour. | GTP v2 (play) and SGF `FF[4]` allow moves of the same colour in a row. An explicit colour does not affect capture, suicide, superko or scoring. |
 | Move after the game ends | Play and Pass return GameOver and do not change the state; Undo is allowed. | Unambiguous behaviour instead of continuing; undo is needed for the GTP undo command. |
 | Move check order | GameOver - OutOfBounds - Occupied - Suicide - Superko; the first violated condition is returned. | A move can violate several rules at once (a single-stone suicide with AllowSuicide recreates the previous position). A fixed order makes the result unambiguous for differential tests. |
-| Move selection (genmove) | A random legal move with a fixed seed, except a move to an empty point all of whose neighbours are the player's own stones; if there is no such move - pass. | A mandatory GTP v2 command. |
+| Move selection (genmove) | Candidates are the legal moves, except a move to an empty point all of whose neighbours are the player's own stones; if there are none - pass. Flat Monte Carlo chooses the candidate with the best share of wins in random games (a draw counts as 0.5; on a tie, the earlier candidate in random order). With 0 playouts - a random candidate. The seed is fixed. | A mandatory GTP v2 command. |
 | Dead stone marking via GTP (nice to have) | A non-standard GTP command that marks a chain as dead. The list of marked stones is returned by a standard protocol command. | GTP v2 has no standard command for setting dead stones. |
 | Move undo | Supported as a technical mechanism: undo of the last move (including a pass) with full state restoration | Undo is implemented not as part of the classic game flow (where undo is forbidden) but as a technical mechanism for the undo command described in GTP v2. Undo is also used in tests for mathematical proof of the correctness of history preservation. |
 | Handicap (nice to have) | Only for sizes 9, 13, 19 (on standard star points) | Star point placement is standardised only for traditional board sizes and is not defined for arbitrary sizes. |
@@ -157,41 +161,41 @@ Tromp-Taylor rules: <https://tromp.github.io/go.html>
 
 The table lists the invariants and properties of the system's core logic that are guaranteed for any legal board state and move. They serve as the specification for property-based testing (FsCheck) and differential testing.
 
-| Layer | Property | Testing technique |
-| :---- | :---- | :---- |
-| Move | After any legal move (with suicide forbidden) there is no chain without liberties on the board. | Property-based |
-| Move | Number of stones on the board = number placed - number removed. | Property-based |
-| Move | A move to an occupied point or outside the board is rejected. If a move violates several rules, the first reason in the order GameOver - OutOfBounds - Occupied - Suicide - Superko is returned. | Unit, boundary |
-| Move | A rejected move does not change the state (atomicity). | Property-based |
-| Move | Play and Pass without an explicit colour are made by the colour whose turn it is; after any move or pass the turn passes to the colour opposite to the one that moved. | Unit, property |
-| Move | At the protocol level (GTP v2 play, SGF `FF[4]`) the move colour can be set explicitly, so several moves of the same colour in a row are possible; the game rules do not change, and decisions on capture, suicide and superko do not depend on it. | Unit, differential |
-| Move | The opponent's stones are removed first, then suicide is checked: a move that captures a chain and frees liberties is legal. | Scenario, mutation |
-| Undo | Undo after Play or Pass returns a state equal to the original: colouring, turn, pass counter, captures, hash and superko history. The turn is restored from the journal, not from the colour of the last stone. | Property-based |
-| Groups | Chains and liberties from union-find match a naive flood fill. | Differential |
-| Groups | Incremental liberty counting equals a full recount. | Property-based |
-| Superko | The incremental hash equals the hash computed from scratch. | Property-based |
-| Superko | A move that recreates any previously seen colouring is rejected; the decision matches the oracle. | Differential, scenario |
-| Superko | A pass does not change the colouring and does not violate superko. | Unit |
-| Scoring | Black's score + White's score + neutral points = N². | Property-based |
-| Scoring | The result of a move and of scoring is invariant under the 8 board symmetries. | Metamorphic |
-| Scoring | Swapping colours swaps the players' scores (adjusted for komi and turn). | Metamorphic |
-| Scoring | Empty board: score 0:0, komi decides the winner. | Unit |
-| Scoring | An empty region that touches stones of both colours (or of neither) is neutral and is not counted for anyone. | Unit, metamorphic |
-| SGF | parse(write(game)) equals the original game. | Round-trip, property |
-| SGF | On arbitrary input the parser throws only SgfParseException, does not fail otherwise and does not hang. | Fuzzing |
-| SGF | Escaping (`\]` and `\\`), compound properties and nested variations are handled correctly. | Boundary, unit |
-| SGF | Replaying a game from SGF gives the same position as playing the same moves manually. | Metamorphic |
-| GTP | Every command gets a response of the form "= ..." or "? ..." with a terminating empty line. | Contract |
-| GTP | boardsize outside the 9-19 range returns "unacceptable size"; valid values are accepted. | Boundary |
-| GTP | An unknown command and invalid arguments do not break the session. | Scenario, fuzzing |
-| GTP | If a command has a numeric id, the response (both success and error) starts with `=id` or `?id`. | Contract |
-| Game | The game ends exactly after two consecutive passes (regardless of their colours); any move between passes resets the counter. After the end, Play and Pass return GameOver and do not change the state. | Unit, property |
-| Size | The public API rejects 8 and 20, accepts 9 and 19, and all values 10-18 behave the same. | Boundary, mutation |
-| Benson (NTH) | A chain recognised as unconditionally alive cannot be captured by any sequence of the opponent's moves (enumeration on small boards). | Exhaustive enumeration |
-| Benson (NTH) | The result does not depend on the order in which chains are processed and is invariant under board symmetries. | Property, metamorphic |
-| Marking (NTH) | Marking applies to a whole chain; mixed or empty marking is rejected. | Unit, property |
-| Marking (NTH) | Scoring with marking equals scoring the board from which these stones have been physically removed. | Differential |
-| Handicap (NTH) | The number and positions of stones match the table; after the handicap White moves first. | Unit, boundary |
+| Id | Layer | Property | Testing technique |
+| :---- | :---- | :---- | :---- |
+| MV1 | Move | After any legal move (with suicide forbidden) there is no chain without liberties on the board. | Property-based |
+| MV2 | Move | Number of stones on the board = number placed - number removed. | Property-based |
+| MV3 | Move | A move to an occupied point or outside the board is rejected. If a move violates several rules, the first reason in the order GameOver - OutOfBounds - Occupied - Suicide - Superko is returned. | Unit, boundary |
+| MV4 | Move | A rejected move does not change the state (atomicity). | Property-based |
+| MV5 | Move | Play and Pass without an explicit colour are made by the colour whose turn it is; after any move or pass the turn passes to the colour opposite to the one that moved. | Unit, property |
+| MV6 | Move | At the protocol level (GTP v2 play, SGF `FF[4]`) the move colour can be set explicitly, so several moves of the same colour in a row are possible; the game rules do not change, and decisions on capture, suicide and superko do not depend on it. | Unit, differential |
+| MV7 | Move | The opponent's stones are removed first, then suicide is checked: a move that captures a chain and frees liberties is legal. | Scenario, mutation |
+| UN1 | Undo | Undo after Play or Pass returns a state equal to the original: colouring, turn, pass counter, captures, hash and superko history. The turn is restored from the journal, not from the colour of the last stone. | Property-based |
+| GR1 | Groups | Chains and liberties from union-find match a naive flood fill. | Differential |
+| GR2 | Groups | Incremental liberty counting equals a full recount. | Property-based |
+| SK1 | Superko | The incremental hash equals the hash computed from scratch. | Property-based |
+| SK2 | Superko | A move that recreates any previously seen colouring is rejected; the decision matches the oracle. | Differential, scenario |
+| SK3 | Superko | A pass does not change the colouring and does not violate superko. | Unit |
+| SC1 | Scoring | Black's score + White's score + neutral points = N². | Property-based |
+| SC2 | Scoring | The result of a move and of scoring is invariant under the 8 board symmetries. | Metamorphic |
+| SC3 | Scoring | Swapping colours swaps the players' scores (adjusted for komi and turn). | Metamorphic |
+| SC4 | Scoring | Empty board: score 0:0, komi decides the winner. | Unit |
+| SC5 | Scoring | An empty region that touches stones of both colours (or of neither) is neutral and is not counted for anyone. | Unit, metamorphic |
+| SGF1 | SGF | parse(write(game)) equals the original game. | Round-trip, property |
+| SGF2 | SGF | On arbitrary input the parser throws only SgfParseException, does not fail otherwise and does not hang. | Fuzzing |
+| SGF3 | SGF | Escaping (`\]` and `\\`), compound properties and nested variations are handled correctly. | Boundary, unit |
+| SGF4 | SGF | Replaying a game from SGF gives the same position as playing the same moves manually. | Metamorphic |
+| GTP1 | GTP | Every command gets a response of the form "= ..." or "? ..." with a terminating empty line. | Contract |
+| GTP2 | GTP | boardsize outside the 9-19 range returns "unacceptable size"; valid values are accepted. | Boundary |
+| GTP3 | GTP | An unknown command and invalid arguments do not break the session. | Scenario, fuzzing |
+| GTP4 | GTP | If a command has a numeric id, the response (both success and error) starts with `=id` or `?id`. | Contract |
+| GM1 | Game | The game ends exactly after two consecutive passes (regardless of their colours); any move between passes resets the counter. After the end, Play and Pass return GameOver and do not change the state. | Unit, property |
+| SZ1 | Size | The public API rejects 8 and 20, accepts 9 and 19, and all values 10-18 behave the same. | Boundary, mutation |
+| BN1 | Benson (NTH) | A chain recognised as unconditionally alive cannot be captured by any sequence of the opponent's moves (enumeration on small boards). | Exhaustive enumeration |
+| BN2 | Benson (NTH) | The result does not depend on the order in which chains are processed and is invariant under board symmetries. | Property, metamorphic |
+| DS1 | Marking (NTH) | Marking applies to a whole chain; mixed or empty marking is rejected. | Unit, property |
+| DS2 | Marking (NTH) | Scoring with marking equals scoring the board from which these stones have been physically removed. | Differential |
+| HC1 | Handicap (NTH) | The number and positions of stones match the table; after the handicap White moves first. | Unit, boundary |
 
 This list is open and extensible: during development every boundary case or defect found will extend the specification with a new property or a regression test.
 
@@ -220,6 +224,8 @@ Coverage is measured with Coverlet, reports are produced with ReportGenerator, a
 3×3 and 4×4 boards are created through the internal RuleSet factory. For 3×3 boards, full exhaustive testing is performed in the fast cycle: all 3^9 = 19 683 colourings are enumerated. Colourings that contain a chain without liberties are skipped because they are unreachable in a game. Each colouring is loaded into both engines as the first superko history entry, after which moves to every point and a pass are enumerated for both colours, and the result of Core is compared with Reference (MoveResult, captures, colouring, chains and liberties).
 
 For 4×4 boards (3^16 ≈ 43 million colourings) a full exhaustive enumeration algorithm will also be implemented. However, because it is resource-intensive, this test will be isolated in a separate category (run on demand) so that it is not executed on every code change and does not block the regular development process. In the fast everyday cycle and for mutation testing, a representative sample of 4×4 board states is used through a property-based approach. For superko logic, all move sequences up to a given depth are enumerated.
+
+The full 4×4 comparison is implemented but has never been run in full: it would take about 10 h 40 min on 20 threads, extrapolated from a sample. It runs only on request (`EXHAUSTIVE_4X4_LIMIT=all`); by default the separate category checks 20 000 colourings spread evenly over the whole range (decisions.md §7.1).
 
 ### Managing mutation testing time
 
@@ -261,7 +267,7 @@ Bug-lab is a set of at least 15 defects deliberately introduced into the code. I
 
 The defects were chosen so as not to coincide with typical Stryker mutants (changing an operator or a constant, replacing a condition, removing a call): they reproduce realistic logical errors (order of operations, confused variables, wrong data structure semantics, mismatch between layers).
 
-Defects 16–21 are functionally correct, so ordinary tests do not detect them; they are detected only by performance tests.
+Defects 16–21 are functionally correct, so tests that check only the result do not detect them; they are detected by performance tests or by tests that count the work done (decisions.md §15.3).
 
 ### Performance tests
 
@@ -296,17 +302,19 @@ The implementation is built on the principle of maximum algorithmic simplicity: 
 
 The advantage of this implementation is that it differs from the core in its algorithms, and its simplicity makes it the least likely place for an error. This will enable differential testing: the same sequence of moves is fed into both implementations, and after every move the move result, board colouring, chains and liberties, capture counters, superko decisions and the final score are compared.
 
-In addition, exhaustive enumeration is performed on small 3×3 and 4×4 boards: for all valid colourings (without chains without liberties) and all possible moves, the core's result is compared with the oracle's result. The oracle's independence is ensured architecturally: Reference uses only the core's public contract, and Core's implementation classes have the internal modifier, so they cannot be borrowed.
+In addition, exhaustive enumeration is performed on 3×3 boards: for all valid colourings (without chains without liberties) and all possible moves, the core's result is compared with the oracle's result. On 4×4 boards the same comparison runs on a sample of colourings by default; the full enumeration runs only on request and has never been run in full (decisions.md §7.1). The oracle's independence is ensured architecturally: Reference uses only the core's public contract, and Core's implementation classes have the internal modifier, so they cannot be borrowed.
 
 **Reference positions according to the Tromp-Taylor specification.** The project will develop a set of positions with manually derived expected results. It consists of scenarios of capturing one and several chains, a capture that frees liberties of the player's own chain, suicide, ko and superko, scoring and a draw. This will allow tests to check the correctness of the oracle itself: both the core and Reference must pass these positions identically. The implementation is based on a small set of unit scenarios, each of which refers to the corresponding rule of the specification.
 
 **Corpus of real games in SGF format.** The corpus consists of two groups of games created outside the project. Computer games are played to the end under rules compatible with those adopted in the project: area scoring, positional superko, forbidden suicide, all stones on the board are considered alive. They are replayed move by move through Core and Reference. The final positions are compared with each other, and the score with komi from the KM property is compared with the `RE[]` result.
 
-Human games are compared only between Core and Reference: final colouring and score. They are not checked against `RE[]` because that result was obtained taking dead stones into account.
+The group of computer games was dropped, and nothing is compared with `RE[]`: games played to the end under these rules are the costly part of the corpus. The human games are replayed through both engines instead (decisions.md §10.22).
+
+Human games are compared only between Core and Reference: final colouring and score. They are not checked against `RE[]` because that result was obtained taking dead stones into account. They include games with a fixed handicap (decisions.md §10.22).
 
 The following are excluded from the corpus:
 
-1. games with the setup properties AB, AW, AE;
+1. games with the setup properties AB, AW, AE, except the stones of a fixed handicap;
 2. for computer games - also games without a numeric result (win by resignation or on time).
 
-Move illegality is determined only by Reference. On such a move Core must return the same MoveResult as Reference. After that the game is excluded from further replay. The corpus checks the engines on realistic move sequences and at the same time checks the SGF parser.
+After every move Core must return the same MoveResult as Reference. Both engines must accept every move of a corpus game: an illegal move fails the test, and the game is not dropped (decisions.md §10.22). The corpus checks the engines on realistic move sequences and at the same time checks the SGF parser.

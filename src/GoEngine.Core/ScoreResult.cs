@@ -1,7 +1,10 @@
 namespace GoEngine.Core;
 
 /// <summary>The area score of a position, compared by value.</summary>
-/// <remarks>A class, because a <c>default</c> struct would read as a real draw.</remarks>
+/// <remarks>
+/// A class, because a <c>default</c> struct would read as a real draw. It does not know the board size, so
+/// whether the counts add up to a board is left to the caller.
+/// </remarks>
 public sealed record ScoreResult
 {
     /// <summary>Creates a score from the point counts and komi.</summary>

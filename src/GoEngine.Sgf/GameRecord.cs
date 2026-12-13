@@ -126,7 +126,11 @@ public sealed class GameRecord : IEquatable<GameRecord>
     /// Plays every move with its own color on <paramref name="engine"/>, stopping after the first
     /// rejected one.
     /// </summary>
-    /// <param name="engine">An engine for a board of <see cref="Rules"/>' size, usually a new game.</param>
+    /// <remarks>
+    /// The engine's own komi, suicide rule and position apply; whether they match the record is left to the
+    /// caller. <see cref="CreateEngine"/> gives an engine that does.
+    /// </remarks>
+    /// <param name="engine">An engine for a board of <see cref="Rules"/>' size.</param>
     /// <returns>One result per move played, the rejected one last if any.</returns>
     /// <exception cref="ArgumentException">The engine's board has another size.</exception>
     public IReadOnlyList<MoveResult> Replay(IGoEngine engine)
