@@ -40,6 +40,13 @@
 #   §6 makes the number of property runs a parameter for balancing speed and depth: every mutant reruns the suite,
 #   so cases are the main cost here, while ordinary test runs keep the default 100. The seed stays fixed, so every
 #   mutant sees the same inputs and a run is reproducible. Thresholds, allowlist and filter do not change.
+# - Memory: DOTNET_GCHeapHardLimit caps the managed heap of every .NET process started below at 2 GB. Some mutants
+#   allocate without end: in ChainTracker.RemoveChain, `while (current != index)` -> `==` never leaves a one-stone
+#   chain and journals every step. Measured for that mutant: 5.7 GB in one test host within seconds under a 6 GB
+#   limit, 1.9 GB and Killed by OutOfMemoryException under this one. In full Core runs without a limit a single host
+#   reached 11 GB, so fewer parallel runners alone would not help. The unmutated suite needs about 150 MB per host.
+#   .NET reads the value as hexadecimal, so 2 GB is 0x80000000; a decimal 2147483648 would mean 0x2147483648,
+#   about 133 GB, which is no cap at all.
 # - MUTATION_CONCURRENCY, if set, goes to Stryker's --concurrency (parallel test runners). Unset leaves Stryker's
 #   default, the core count; CI sets it to nproc so the value is visible in the log.
 set -euo pipefail
@@ -117,11 +124,13 @@ OUT=artifacts/mutation
 
 # Exported, so the test hosts Stryker starts inherit it; SeededPropertyAttribute rejects a non-positive value.
 export FSCHECK_MAX_TEST="${MUTATION_FSCHECK_MAX_TEST:-20}"
+# Hexadecimal: 2 GB. Inherited the same way; see "Memory" above.
+export DOTNET_GCHeapHardLimit=0x80000000
 stryker_args=()
 if [ -n "${MUTATION_CONCURRENCY:-}" ]; then
   stryker_args+=(--concurrency "$MUTATION_CONCURRENCY")
 fi
-echo "Property cases per test: $FSCHECK_MAX_TEST; concurrency: ${MUTATION_CONCURRENCY:-Stryker default}"
+echo "Property cases per test: $FSCHECK_MAX_TEST; concurrency: ${MUTATION_CONCURRENCY:-Stryker default}; heap limit: $DOTNET_GCHeapHardLimit"
 status=0
 summaries=()
 
