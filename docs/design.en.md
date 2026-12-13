@@ -225,6 +225,8 @@ Coverage is measured with Coverlet, reports are produced with ReportGenerator, a
 
 For 4×4 boards (3^16 ≈ 43 million colourings) a full exhaustive enumeration algorithm will also be implemented. However, because it is resource-intensive, this test will be isolated in a separate category (run on demand) so that it is not executed on every code change and does not block the regular development process. In the fast everyday cycle and for mutation testing, a representative sample of 4×4 board states is used through a property-based approach. For superko logic, all move sequences up to a given depth are enumerated.
 
+The full 4×4 comparison is implemented but has never been run in full: it would take about 10 h 40 min on 20 threads, extrapolated from a sample. It runs only on request (`EXHAUSTIVE_4X4_LIMIT=all`); by default the separate category checks 20 000 colourings spread evenly over the whole range (decisions.md §7.1).
+
 ### Managing mutation testing time
 
 To optimise the time of resource-intensive mutation testing without losing quality, the project applies a redundancy-elimination strategy that avoids unnecessarily duplicating checks for every generated "mutant".
@@ -265,7 +267,7 @@ Bug-lab is a set of at least 15 defects deliberately introduced into the code. I
 
 The defects were chosen so as not to coincide with typical Stryker mutants (changing an operator or a constant, replacing a condition, removing a call): they reproduce realistic logical errors (order of operations, confused variables, wrong data structure semantics, mismatch between layers).
 
-Defects 16–21 are functionally correct, so ordinary tests do not detect them; they are detected only by performance tests.
+Defects 16–21 are functionally correct, so tests that check only the result do not detect them; they are detected by performance tests or by tests that count the work done (decisions.md §15.3).
 
 ### Performance tests
 
@@ -306,11 +308,13 @@ In addition, exhaustive enumeration is performed on small 3×3 and 4×4 boards: 
 
 **Corpus of real games in SGF format.** The corpus consists of two groups of games created outside the project. Computer games are played to the end under rules compatible with those adopted in the project: area scoring, positional superko, forbidden suicide, all stones on the board are considered alive. They are replayed move by move through Core and Reference. The final positions are compared with each other, and the score with komi from the KM property is compared with the `RE[]` result.
 
-Human games are compared only between Core and Reference: final colouring and score. They are not checked against `RE[]` because that result was obtained taking dead stones into account.
+The group of computer games was dropped, and nothing is compared with `RE[]`: games played to the end under these rules are the costly part of the corpus. The human games are replayed through both engines instead (decisions.md §10.22).
+
+Human games are compared only between Core and Reference: final colouring and score. They are not checked against `RE[]` because that result was obtained taking dead stones into account. They include games with a fixed handicap (decisions.md §10.22).
 
 The following are excluded from the corpus:
 
-1. games with the setup properties AB, AW, AE;
+1. games with the setup properties AB, AW, AE, except the stones of a fixed handicap;
 2. for computer games - also games without a numeric result (win by resignation or on time).
 
 Move illegality is determined only by Reference. On such a move Core must return the same MoveResult as Reference. After that the game is excluded from further replay. The corpus checks the engines on realistic move sequences and at the same time checks the SGF parser.

@@ -2,8 +2,9 @@
 
 Decisions made while implementing the move engine. Each one refines a section of the approved
 design document, [design.md](design.md) (English translation: [design.en.md](design.en.md)). That document
-changes only in named sections: §1 "Scope extension", the genmove row of §3 and the ids in §5. Where they differ,
-the design document states what is required and this file states how it is implemented.
+changes only in named sections: §1 "Scope extension", the genmove row of §3, the ids in §5, and in §6 and §7 the
+planned tests that are only sampled or were dropped. Where they differ, the design document states what is required
+and this file states how it is implemented.
 
 ## Contents
 
