@@ -345,6 +345,25 @@ public class MonteCarloMovePickerTests
         }
     }
 
+    // Komi 1000 is beyond any area margin: Black loses every playout and White wins every one, so all candidates tie.
+    [Theory]
+    [MemberData(nameof(Colors))]
+    public void TiedPlayouts_ChooseTheFirstLegalCandidateLikeZeroPlayouts(Color color)
+    {
+        RuleSet rules = RuleSet.CreateForTests(7, komi: 0.5m);
+        IGoEngine game = Factory.Load(rules, Diagram.Parse(CapturePosition));
+        int twoEach = 2 * AfterLegalMoves(game, color).Length;
+        var zero = new MonteCarloMovePicker(Factory, 0);
+        var tied = new MonteCarloMovePicker(Factory, twoEach);
+
+        for (int seed = 1; seed <= 5; seed++)
+        {
+            Assert.Equal(
+                zero.Choose(game, rules, color, 1000m, new Random(seed)),
+                tied.Choose(game, rules, color, 1000m, new Random(seed)));
+        }
+    }
+
     // The expected factor 3 is a literal, so a changed constant fails here.
     [Theory]
     [InlineData(5, false)]
@@ -353,11 +372,34 @@ public class MonteCarloMovePickerTests
     public void Playout_ThatNeverEnds_StopsAfterThreeMovesPerPoint(int size, bool whiteAlwaysPasses)
     {
         RuleSet rules = RuleSet.CreateForTests(size);
-        var factory = new EndlessFactory(whiteAlwaysPasses);
+        var factory = new UnchangingFactory(whiteAlwaysPasses ? [Color.White] : []);
 
         new MonteCarloMovePicker(factory, 1).Choose(Factory.NewGame(rules), rules, Color.Black, 7.5m, new Random(1));
 
         Assert.Equal(3 * size * size, factory.Moves);
+    }
+
+    [Fact]
+    public void Playout_StopsAfterTwoConsecutivePasses()
+    {
+        RuleSet rules = RuleSet.CreateForTests(5);
+        var factory = new UnchangingFactory([Color.Black, Color.White]);
+
+        new MonteCarloMovePicker(factory, 1).Choose(Factory.NewGame(rules), rules, Color.Black, 7.5m, new Random(1));
+
+        Assert.Equal(2, factory.Moves);
+    }
+
+    // The position never changes, so moves taken in a fixed order would all be the same point.
+    [Fact]
+    public void Playout_PicksItsMovesAtRandom()
+    {
+        RuleSet rules = RuleSet.CreateForTests(5);
+        var factory = new UnchangingFactory([]);
+
+        new MonteCarloMovePicker(factory, 1).Choose(Factory.NewGame(rules), rules, Color.Black, 7.5m, new Random(1));
+
+        Assert.True(factory.Played.Distinct().Count() > 1);
     }
 
     [Theory]
@@ -495,16 +537,19 @@ public class MonteCarloMovePickerTests
         return neighbours.Where(position.Contains).All(neighbour => position[neighbour] == own);
     }
 
-    // Its games never change and accept every move, or every Black move only, so nothing but the cap ends a playout.
-    private sealed class EndlessFactory(bool rejectsWhite) : IGoEngineFactory
+    // Its games never change and accept every move except those of the rejected colors, so unless both colors
+    // are rejected nothing but the cap ends a playout.
+    private sealed class UnchangingFactory(Color[] rejected) : IGoEngineFactory
     {
-        private bool RejectsWhite { get; } = rejectsWhite;
+        private Color[] Rejected { get; } = rejected;
 
         // Far above any expected cap: without one the test fails here instead of hanging.
         private const int Limit = 10_000;
 
         // Accepted moves and passes of all games.
         public int Moves { get; private set; }
+
+        public List<Point> Played { get; } = [];
 
         public IGoEngine NewGame(RuleSet rules)
         {
@@ -513,7 +558,7 @@ public class MonteCarloMovePickerTests
 
         public IGoEngine Load(RuleSet rules, PositionSnapshot position)
         {
-            return new EndlessGame(this, position);
+            return new UnchangingGame(this, position);
         }
 
         private MoveResult Accept()
@@ -524,13 +569,17 @@ public class MonteCarloMovePickerTests
                 : throw new InvalidOperationException("The playout has no move cap.");
         }
 
-        private sealed class EndlessGame(EndlessFactory owner, PositionSnapshot position) : IGoEngine
+        private sealed class UnchangingGame(UnchangingFactory owner, PositionSnapshot position) : IGoEngine
         {
             public MoveResult Play(Point point, Color color)
             {
-                return owner.RejectsWhite && color == Color.White
-                    ? MoveResult.Rejected(MoveStatus.Suicide)
-                    : owner.Accept();
+                if (owner.Rejected.Contains(color))
+                {
+                    return MoveResult.Rejected(MoveStatus.Suicide);
+                }
+
+                owner.Played.Add(point);
+                return owner.Accept();
             }
 
             public PositionSnapshot Snapshot()

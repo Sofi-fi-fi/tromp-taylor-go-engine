@@ -285,6 +285,24 @@ public class ChainTrackerPlacementTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ChainTracker(size));
     }
 
+    // Catches: a larger position loaded only in part, without any error.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Load_OfAnotherSize_Throws_AndLeavesTrackerUnchanged(int size)
+    {
+        ChainTracker tracker = new(3);
+        ChainTrackerState before = tracker.CaptureState();
+        PointState[] coloring = new PointState[size * size];
+        coloring[0] = PointState.Black;
+        var position = new PositionSnapshot(size, coloring, Color.White, 0, 0, 0);
+
+        var exception = Assert.Throws<ArgumentException>(() => tracker.Load(position));
+
+        Assert.Equal("position", exception.ParamName);
+        Assert.Equal(before, tracker.CaptureState());
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
