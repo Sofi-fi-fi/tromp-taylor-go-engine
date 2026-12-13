@@ -4,7 +4,8 @@ namespace GoEngine.Core;
 /// <remarks>
 /// A loaded position stands in for a game whose history is unknown: its coloring is the first
 /// superko entry, <see cref="IGoEngine.Undo"/> stops at it (returns <see langword="false"/>), and a
-/// position with <see cref="PositionSnapshot.PassesToEndGame"/> passes is a finished game.
+/// position with <see cref="PositionSnapshot.PassesToEndGame"/> passes is a finished game. Whether a real game
+/// could have led to its passes and removed-stone counts is left to the caller.
 /// </remarks>
 public interface IGoEngineFactory
 {

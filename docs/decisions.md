@@ -22,6 +22,7 @@ implemented.
 13. [Fixed handicap](#13-fixed-handicap)
 14. [GTP adapter](#14-gtp-adapter)
 15. [Performance tests](#15-performance-tests)
+16. [Entry points](#16-entry-points)
 
 ## 1. Move journal and place-and-rollback
 
@@ -1384,3 +1385,31 @@ a fresh engine keeps. GC pauses were about a quarter of the time at 4800 moves, 
 **Why.** `DisableParallelization` on the Performance collection applies only inside one test project. Without
 `-m:1`, `dotnet test` started all three projects within 0.4 s, and their timings disturbed each other. With `-m:1`
 each project started after the previous one had finished, so no script is needed.
+
+## 16. Entry points
+
+**Refines:** design.md §4 "Architecture" (Key principles: Single contract; Main Core types: DeadStoneMarker, RuleSet).
+
+**Decision.** Each public entry point checks what it needs to give a defined result. What it cannot know, or what
+only its caller can decide, is left to the caller and listed here.
+
+| Entry point | Checks | Leaves to the caller | Test |
+| :---- | :---- | :---- | :---- |
+| `IGoEngineFactory.Load` | No null argument; the position has the rules' size; every chain has a liberty | Whether a game could have led to the position: the passes and removed-stone counters are taken as given | `ChainContractTests.Loading_HistoryNoGameCanHave_IsAccepted` |
+| `DeadStoneMarker.Validate`, `Score` | No null argument; equal sizes; every chain has a liberty; suicide forbidden unless the marking is empty; the marking is whole chains of stones on the board, none pass-alive | Whether a marked chain is really dead | `DeadStoneMarkerTests.ChainWithOneEye_CanBeMarked` |
+| | | Whether the game is over | `DeadStoneMarkerTests.WholeBlackChain_IsRemoved` |
+| `GameRecord.Replay` | The engine is not null and has the record's board size | The engine's komi and suicide rule | `GameRecordTests.Replay_EngineWithOtherKomiAndSuicideRule_FollowsTheEngine` |
+| | | The engine's position: it should be the record's start position, as `CreateEngine` gives it | No test |
+| `SgfGameMapper.ToTree` | The record is not null; its constructor has checked the rest | Keeping `AllowSuicide` and passing it to `ToRecord` | `SgfGameMapperTests.ToRecordOfToTree_AllowSuicide_IsLostUnlessPassedAgain` |
+| `ScoreResult` | No count is negative; the absolute komi is at most 361 | Whether the three counts add up to the points of a board | `ScoreResultTests.Constructor_CountsThatFitNoBoard_AreAccepted` |
+
+**Why.**
+- **`Load`:** a position does not hold its history, so the counters cannot be verified in general, and a check for
+  some impossible cases would suggest that the others are checked too.
+- **`DeadStoneMarker`:** which chains are dead is an agreement of the players (§12.2); only a pass-alive chain is
+  certainly not dead. The marker takes a position, not a game, so it can score one at any time, like `Score()`.
+- **`Replay`:** `IGoEngine` does not expose its rules. Replaying under other rules is also useful, for example to see
+  where a game stops being legal when suicide is forbidden.
+- **`ToTree`:** SGF has no property for the suicide rule (§10.6).
+- **`ScoreResult`:** it does not know the board size. `AreaScorer` counts every point once, and tests check the sum on
+  every score an engine gives.

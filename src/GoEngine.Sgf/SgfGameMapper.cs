@@ -61,6 +61,9 @@ public static class SgfGameMapper
     /// position, then one node per move. A handicap is written as <c>HA</c> and <c>AB</c>; a setup as <c>AB</c> and
     /// <c>AW</c>, compressed and only for a color with stones, and always <c>PL</c>.
     /// </summary>
+    /// <remarks>
+    /// <see cref="RuleSet.AllowSuicide"/> is not written: the caller keeps it and passes it to <see cref="ToRecord"/>.
+    /// </remarks>
     public static SgfGameTree ToTree(GameRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
