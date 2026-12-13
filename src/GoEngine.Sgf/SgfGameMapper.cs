@@ -167,7 +167,9 @@ public static class SgfGameMapper
         List<Point> black = ReadSetupList(root, "AB", size, seen);
         List<Point> white = ReadSetupList(root, "AW", size, seen);
         List<Point> empty = ReadSetupList(root, "AE", size, seen);
-        bool hasSetup = root.Properties.Any(p => p.Identifier is "AB" or "AW" or "AE") || player is not null;
+
+        // Not AE: alone it clears points of an empty board, with Black to move, which is a game without a setup.
+        bool hasSetup = root.Properties.Any(p => p.Identifier is "AB" or "AW") || player is not null;
 
         int stones = 0;
         if (count is not null)
